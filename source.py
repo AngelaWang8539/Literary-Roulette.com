@@ -386,10 +386,15 @@ def download(url, gid, *, timeout=CONNECT_TIMEOUT, deadline=TOTAL_DEADLINE, open
 def fetch_clean_text(book, *, downloader=download, progress=None, health=None):
     """Try official mirrors and configured extras; only mark missing after every mirror was actually checked."""
     language, gid = book["language"], int(book["gutenberg_id"])
-    urls = mirror_urls(gid)
     supplied = book.get("text_urls") or ([book.get("text_url")] if book.get("text_url") else [])
+    urls = []
     for url in supplied:
         if isinstance(url, str) and trusted_url(url) and url not in urls:
+            urls.append(url)
+
+    # Try known book-specific addresses first, then the standard mirror chain.
+    for url in mirror_urls(gid):
+        if url not in urls:
             urls.append(url)
 
     raw, errors, skipped = None, [], False
