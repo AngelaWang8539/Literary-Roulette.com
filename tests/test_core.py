@@ -876,6 +876,39 @@ class SourceTests(unittest.TestCase):
             source.download(self.URL, 1, opener=lambda req, timeout: self.Resp(b"<html>nope</html>", "text/html"))
 
 
+class SourceEncodingTests(unittest.TestCase):
+    SIMPLIFIED = (
+        "方才已经上了一回供了，难道再要上一回么。月卿道：那么各位都不要走，"
+        "我叫他们生一盆炭火来，昨天有人送给我一瓶上好的雨前龙井茶，"
+        "叫他们酽酽的泡上一壶，我们围炉品茗，消此长夜，岂不好么。"
+        "众人听说，便都一齐留下。"
+    )
+
+    TRADITIONAL = (
+        "方才已經上了一回供了，難道再要上一回麼。月卿道：那麼各位都不要走，"
+        "我叫他們生一盆炭火來，昨天有人送給我一瓶上好的雨前龍井茶，"
+        "叫他們濃濃的泡上一壺，我們圍爐品茗，消此長夜，豈不好麼。"
+        "眾人聽說，便都一齊留下。"
+    )
+
+    def test_gb18030_chinese_is_decoded_correctly(self):
+        original = self.SIMPLIFIED * 4
+        raw = original.encode("gb18030")
+        self.assertEqual(source.decode_bytes(raw, language="zh"), original)
+
+    def test_big5_chinese_is_decoded_correctly(self):
+        original = self.TRADITIONAL * 4
+        raw = original.encode("big5")
+        self.assertEqual(source.decode_bytes(raw, language="zh"), original)
+
+    def test_utf8_chinese_remains_unchanged(self):
+        original = self.SIMPLIFIED * 2
+        self.assertEqual(
+            source.decode_bytes(original.encode("utf-8"), language="zh"),
+            original
+        )
+
+
 class SourceFallbackTests(unittest.TestCase):
     def test_each_known_address_is_tried_and_only_all_missing_gives_up_for_good(self):
         text = fake_gutenberg(paragraphs=60); tried = []
