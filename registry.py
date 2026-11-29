@@ -477,28 +477,35 @@ class Registry:
         rows = [(known[gid][0], known[gid][1], count, rank, "ok") for gid, rank, count in entries if gid in known]
         return self.add_popularity(rows, provider="gutenberg_top", metric="rank", period=period, scope="trend")
 
-    def enrichment_targets(self, *, limit, stale_before, prefer=(), census=False):
+    def enrichment_targets(self, *, limit, stale_before, prefer=(), census=False, languages=None):
         """Gutenberg book ids (gutenberg_id, book_id) that need a fresh Gutendex observation: preferred ids first (books in the
         library, the top lists), then - only in census mode - everything else, oldest observation first."""
         sql, params = self._eligible_sql("b")
         c, out, taken = self._conn(), [], set()
         prefer = [int(g) for g in prefer if str(g).isdigit()]
+        only = [lang for lang in (languages or LANGUAGES) if lang in LANGUAGES] if census else []
+        if census and not only:
+            return out
+        lang_marks = ",".join("?" for _ in only)
+        language_filter = f" AND b.language IN ({lang_marks})" if census else ""
+        language_params = tuple(only) if census else ()
         for i in range(0, len(prefer), 500):
             chunk = prefer[i:i + 500]
             marks = ",".join("?" * len(chunk))
             for gid, bid in c.execute(
                     f"""SELECT b.gutenberg_id, b.book_id FROM books b LEFT JOIN popularity_latest p
                         ON p.book_id=b.book_id AND p.provider='gutendex' AND p.metric='download_count'
-                        WHERE b.provider='gutenberg' AND b.gutenberg_id IN ({marks}) AND {sql} AND (p.observed_at IS NULL OR p.observed_at < ?)""",
-                    (*chunk, *params, stale_before)):
+                        WHERE b.provider='gutenberg' AND b.gutenberg_id IN ({marks}) AND {sql}{language_filter} AND (p.observed_at IS NULL OR p.observed_at < ?)""",
+                    (*chunk, *params, *language_params, stale_before)):
                 if gid not in taken and len(out) < limit:
                     out.append((gid, bid)); taken.add(gid)
         if census and len(out) < limit:
+            marks = ",".join("?" * len(only))
             for gid, bid in c.execute(
                     f"""SELECT b.gutenberg_id, b.book_id FROM books b LEFT JOIN popularity_latest p
                         ON p.book_id=b.book_id AND p.provider='gutendex' AND p.metric='download_count'
-                        WHERE b.provider='gutenberg' AND {sql} AND (p.observed_at IS NULL OR p.observed_at < ?)
-                        ORDER BY p.observed_at IS NOT NULL, p.observed_at LIMIT ?""", (*params, stale_before, limit)):
+                        WHERE b.provider='gutenberg' AND b.language IN ({marks}) AND {sql} AND (p.observed_at IS NULL OR p.observed_at < ?)
+                        ORDER BY p.observed_at IS NOT NULL, p.observed_at LIMIT ?""", (*only, *params, stale_before, limit)):
                 if gid not in taken and len(out) < limit:
                     out.append((gid, bid)); taken.add(gid)
         return out
@@ -515,14 +522,20 @@ class Registry:
         hit = self._complete_cache.get(key)
         if hit and hit[0] > time.monotonic():
             return hit[1]
-        sql, params = self._eligible_sql("b")
-        c, fresh = self._conn(), self._clock() - max_age_days * 86400
-        eligible = c.execute(f"SELECT COUNT(*) FROM books b WHERE b.language=? AND {sql}", (language, *params)).fetchone()[0]
-        covered = c.execute(f"""SELECT COUNT(*) FROM books b JOIN popularity_latest p ON p.book_id=b.book_id AND p.provider=? AND p.metric=?
-                                WHERE b.language=? AND {sql} AND p.observed_at >= ?""", (provider, metric, language, *params, fresh)).fetchone()[0]
+        covered, eligible = self.census_progress(language, provider=provider, metric=metric, max_age_days=max_age_days)
         answer = eligible > 0 and covered >= eligible
         self._complete_cache[key] = (time.monotonic() + 60, answer)
         return answer
+
+    def census_progress(self, language, *, provider="gutendex", metric="download_count", max_age_days=14):
+        """(books with a fresh observation, books that need one) for one language. Only Gutenberg books count: Gutendex cannot know an
+        independent author's book, and that must never keep a language from being complete."""
+        sql, params = self._eligible_sql("b")
+        c, fresh = self._conn(), self._clock() - max_age_days * 86400
+        eligible = c.execute(f"SELECT COUNT(*) FROM books b WHERE b.language=? AND b.provider='gutenberg' AND {sql}", (language, *params)).fetchone()[0]
+        covered = c.execute(f"""SELECT COUNT(*) FROM books b JOIN popularity_latest p ON p.book_id=b.book_id AND p.provider=? AND p.metric=?
+                                WHERE b.language=? AND b.provider='gutenberg' AND {sql} AND p.observed_at >= ?""", (provider, metric, language, *params, fresh)).fetchone()[0]
+        return covered, eligible
 
     def percentile(self, book_id, *, provider="gutendex", metric="download_count", max_age_days=14):
         """{'rank', 'total', 'top_percent', 'value', 'observed_at'} for one book - only from a complete, fresh population of its
@@ -536,7 +549,7 @@ class Registry:
             return None
         sql, params = self._eligible_sql("b")
         base = f"""FROM popularity_latest p JOIN books b ON b.book_id=p.book_id
-                   WHERE p.provider=? AND p.metric=? AND p.language=? AND p.status='ok' AND p.value IS NOT NULL AND {sql}"""
+                   WHERE p.provider=? AND p.metric=? AND p.language=? AND p.status='ok' AND p.value IS NOT NULL AND b.provider='gutenberg' AND {sql}"""
         c = self._conn()
         total = c.execute(f"SELECT COUNT(*) {base}", (provider, metric, language, *params)).fetchone()[0]
         above = c.execute(f"SELECT COUNT(*) {base} AND p.value > ?", (provider, metric, language, *params, value)).fetchone()[0]

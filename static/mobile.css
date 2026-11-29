@@ -41,7 +41,8 @@
   #view-roulette { display: flex; flex-direction: column; }
   .ocean-line { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin: .1rem 0 .5rem; font: 400 .8125rem/1.4 var(--sans); font-style: normal; color: var(--muted); }
   .stage { order: 1; gap: .5rem; }
-  #view-roulette .banner { order: 2; margin: .55rem 0 0; padding: .1rem 0 .1rem .7rem; border: 0; border-left: 2px solid var(--line); border-radius: 0; background: none; color: var(--muted); font-size: .74rem; line-height: 1.45; }
+  #book-details { order: 2; }                    /* revealed details sit below the reading area and tray, as on the computer */
+  #view-roulette .banner { order: 3; margin: .55rem 0 0; padding: .1rem 0 .1rem .7rem; border: 0; border-left: 2px solid var(--line); border-radius: 0; background: none; color: var(--muted); font-size: .74rem; line-height: 1.45; }
   #view-roulette .banner.warn { background: none; }
 
   /* reading sheet */
@@ -79,7 +80,6 @@
   .links .cbtn { width: 100%; }
   .card-actions { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: .4rem; max-width: none; }
   .card-actions .cbtn { padding: .4rem .3rem; gap: .3rem; font-size: .82rem; }
-  .teaser { font-size: 1rem; }
   .aw-pills { flex: 1 1 100%; }
   .aw-pills button { flex: 1; }
   .card, .note, .confirm { border-radius: 14px; }

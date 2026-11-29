@@ -314,12 +314,35 @@ def clean_gutenberg_text(raw):
     return re.sub(r"\n{4,}", "\n\n\n", text).strip()
 
 
-def decode_bytes(raw):
-    for encoding in ("utf-8-sig", "utf-8", "big5", "gb18030"):
+def decode_bytes(raw, language=None):
+    # Strict UTF-8 always takes priority.
+    for encoding in ("utf-8-sig", "utf-8"):
         try:
             return raw.decode(encoding)
         except UnicodeDecodeError:
             continue
+
+    # Legacy Chinese files need encoding detection: Big5 and GB18030
+    # can sometimes both accept the same byte sequence.
+    if language == "zh":
+        try:
+            from charset_normalizer import from_bytes
+            candidate = from_bytes(raw).best()
+        except Exception:
+            candidate = None
+
+        if (candidate and candidate.encoding
+                and candidate.language == "Chinese"
+                and candidate.percent_chaos <= 10):
+            return str(candidate)
+
+    # Retain the previous fallback for other languages or uncertain results.
+    for encoding in ("big5", "gb18030"):
+        try:
+            return raw.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+
     return raw.decode("utf-8", errors="replace")
 
 
@@ -430,7 +453,7 @@ def fetch_clean_text(book, *, downloader=download, progress=None, health=None):
             raise transient
         raise PermanentSourceError(f"eBook #{gid} has no trusted https plain-text URL.")
 
-    text = clean_for_language(decode_bytes(raw), language)
+    text = clean_for_language(decode_bytes(raw, language=language), language)
     if len(text.strip()) < MIN_CHARS.get(language, DEFAULT_MIN_CHARS):
         raise PermanentSourceError(f"eBook #{gid} did not yield enough readable text.")
     return text

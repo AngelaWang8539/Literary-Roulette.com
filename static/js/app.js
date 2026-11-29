@@ -7,7 +7,7 @@ import * as roulette from "./roulette.js";
 import * as Librarian from "./librarian.js";
 import { createTicketPouch } from "./tickets.js";
 import { badgeText } from "./badge.js";
-import { formatAuthor, cleanGenres, teaserFrom } from "./bookcard.js";
+import { formatAuthor, cleanGenres } from "./bookcard.js";
 import {cardBlob, shareOrDownload, describeShare, shareLink} from "./sharecard.js";
 
 const $ = (id) => document.getElementById(id);
@@ -19,7 +19,7 @@ const ui = {
   another: $("btn-another"), reveal: $("btn-reveal"), spin: $("btn-spin"), hide: $("btn-hide"), save: $("btn-save"),
   revealLabel: $("reveal-label"), revealSub: $("reveal-sub"), details: $("book-details"),
   demo: $("demo-notice"), title: $("book-title"), author: $("book-author"), popularity: $("book-popularity"), genres: $("book-genres"), desc: $("book-description"),
-  byline: $("book-byline"), teaser: $("book-teaser"), saveLabel: $("save-label"), awThanks: $("aw-thanks"),
+  byline: $("book-byline"), saveLabel: $("save-label"), awThanks: $("aw-thanks"),
   pub: $("book-publication"), source: $("book-source"), links: $("book-links"), noLinks: $("no-links"),
   credit: $("credit"), contentNote: $("content-note"), awareness: $("awareness"), banner: $("mode-banner"),
 };
@@ -177,7 +177,7 @@ const fromApi = (d, book = null) => ({ source: "catalogue", token: d.token, tick
 function showPassage(p, { record = true } = {}) {
   Object.assign(S, { source: p.source, token: p.token || null, ticket: p.ticket || null, bookKey: p.bookKey, passageKey: p.passageKey });
   ui.start.hidden = true;
-  ui.text.textContent = p.text; if (S.detailsOpen) setTeaser();
+  ui.text.textContent = p.text;
   ui.text.scrollTop = 0; ui.text.closest(".passage-scroll")?.scrollTo(0, 0);
   ui.note.textContent = (p.notes || []).join(". "); ui.note.hidden = !(p.notes && p.notes.length);
   ui.banner.hidden = p.source !== "upload";
@@ -204,7 +204,6 @@ function markNewToYou(b) {
   });
 }
 const EXTERNAL = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 17L17 7M9 7h8v8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-function setTeaser() { const t = teaserFrom(ui.text.textContent); ui.teaser.textContent = t; ui.teaser.hidden = !t; }   // a pull-quote from the passage just read
 function resetAwareness() { ui.awareness.classList.remove("answered"); ui.awThanks.hidden = true; ui.awThanks.textContent = ""; }
 const THANKS = { known: "A familiar friend. Thanks for telling us.", unknown: "A fresh discovery. Thanks for telling us.", unsure: "Not sure is a fair answer. Thanks for telling us." };
 function renderBook(b) {
@@ -214,7 +213,6 @@ function renderBook(b) {
   ui.author.textContent = who.by ? "By " + who.by : ""; ui.author.hidden = !who.by;
   ui.byline.replaceChildren(...[who.years, ...who.roles].filter(Boolean).map((t) => el("span", "", t)));   // years, then "Illustrated by ..."; the dots are CSS
   ui.byline.hidden = !ui.byline.firstChild;
-  setTeaser();
   ui.demo.hidden = !b.is_demo;
   ui.popularity.replaceChildren();
   ui.popularity.className = "popularity-badge";
@@ -375,7 +373,7 @@ ui.start.addEventListener("click", startCatalogue);
 ui.another.addEventListener("click", onAnother);
 ui.spin.addEventListener("click", onSpin);
 ui.reveal.addEventListener("click", onReveal);
-ui.hide.addEventListener("click", () => { onReveal(); ui.reveal.focus(); });
+ui.hide.addEventListener("click", () => { onReveal(); ui.reveal.focus({ preventScroll: true }); });   // keep the reader where they are: the page just gets shorter
 ui.links.addEventListener("click", (e) => { if (e.target.closest("a")) { counts.links++; updateCounts(); } });
 ui.awareness.addEventListener("click", (e) => {
   const b = e.target.closest("button[data-answer]"); if (!b || !S.bookKey) return;

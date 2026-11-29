@@ -1,3 +1,12 @@
+# Changelog
+
+## 1.4 - first open, hide/reveal behaviour, fr/zh badges
+- **First open is no longer stuck at 33%.** Library-growing jobs now yield to a reader: they wait while any reader's pick is queued or running, and only `LR_BACKGROUND_SLOTS` (default 1) run at once. A pick that is waiting for the courtesy gap shows as waiting, not as "fetching".
+- **Hide keeps your place** (the button no longer scrolls the page back up). **Phone:** revealed details open below the reading area, as on the computer (they were ordered above it). The short excerpt and the empty row above the title are gone; Hide sits on the title row.
+- **French / Chinese badges:** `LR_GUTENDEX_CENSUS=fr,zh` observes every French and Chinese book (minutes, not hours) so their percentile badges can appear. Author books no longer count against a language being "complete".
+- `tools/loadtest.py` prints progress and warms up without artificial delays.
+
+
 ## 1.3 - book card, phone first screen (includes 1.2)
 
 - Book card rebuilt to show only what helps: status badges + "Hide" on the top row; title; "By First Last" with years and illustrator as a small muted line; up to 3 tinted tags without the "Category:" prefix; a pull-quote from the passage just read; one primary "Read online" button and three quiet ghost buttons (Save, Share, Copy link); the "Had you heard of this book?" poll as a warm band with a thank-you after the answer.
@@ -16,7 +25,6 @@
 - Share card: the new wide (computer) and tall (phone) designs replace the old card inside `static/js/sharecard.js`; fonts load only when a card is made. Demo books are labelled "Sample card". Still drawn on the visitor's device.
 - Tests updated (share card) and added (badge lines).
 
-# Changelog
 
 ## 0.9.0 - Book Registry, hardened providers, truthful popularity
 - **Book Registry** (`registry.py`, SQLite): one stable `book_id` per book; rights, text and pool status are separate; provider snapshots; popularity observations; provider runs. The random index (`universe.py`, now schema 4) is built from it, so paused / withdrawn / failed books are never drawn (immediately, without a rebuild). The shipped index is upgraded locally, no network.
