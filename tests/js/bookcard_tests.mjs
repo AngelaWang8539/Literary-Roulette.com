@@ -1,6 +1,6 @@
 // Book card text tests. Run: node tests/js/bookcard_tests.mjs
 import assert from "node:assert/strict";
-import { formatAuthor, cleanGenres, teaserFrom } from "../../static/js/bookcard.js";
+import { formatAuthor, cleanGenres } from "../../static/js/bookcard.js";
 
 let n = 0; const eq = (a, b, m) => { assert.deepEqual(a, b, m); n++; };
 eq(formatAuthor("Standish, Burt L., 1866-1945; Owen, Robert Emmett, 1878-1957 [Illustrator]"),
@@ -21,12 +21,4 @@ eq(formatAuthor(""), { by: "", years: "", roles: [] });
 eq(formatAuthor(null).by, "");
 eq(cleanGenres(["Category: Humour", "Category: Adventure", "Novels", "humour", "  ", "Category:"]), ["Humour", "Adventure", "Novels"]);
 eq(cleanGenres(undefined), []);
-eq(teaserFrom("were the tools of a man who had won supremacy with each. Like a dado round the room was the jutting line of splendid heavy game-heads."),
-  "Like a dado round the room was the jutting line of splendid heavy game-heads.");
-eq(teaserFrom("Short one. \u201cWell, Frank, it seems we have more than mischief to deal with this time,\u201d said Dick."),
-  "\u201cWell, Frank, it seems we have more than mischief to deal with this time,\u201d said Dick.");
-eq(teaserFrom("no capital start here and nothing that ends well"), "");
-eq(teaserFrom(""), "");
-eq(teaserFrom("x".repeat(40) + ". " + "He went home and slept well that night, all things considered."), "He went home and slept well that night, all things considered.");
-eq(teaserFrom("他走进了那间安静的老图书馆，书架上的灰尘在阳光里慢慢地飘着。"), "他走进了那间安静的老图书馆，书架上的灰尘在阳光里慢慢地飘着。");
 console.log("  ok   book card tests (" + n + " checks)");

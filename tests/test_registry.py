@@ -613,6 +613,17 @@ class GutendexTests(unittest.TestCase):
         self.assertEqual(self.reg.get("pg-en-7")["pool_status"], "paused"); self.assertIn("pg-en-7", self.reg.ineligible_ids())
         self.assertEqual(self.reg.get("pg-en-8")["pool_status"], "active")
 
+    def test_a_census_can_be_limited_to_some_languages_and_an_authors_book_never_blocks_completeness(self):
+        self.reg.import_gutenberg([rec(500 + i, "fr") for i in range(5)])
+        self.reg.add_author_book(book_id="au-fr-x", slug="x", language="fr", title="X", author="A", text_key="k", text_hash="h" * 64, attribution="A",
+                                 links={}, description="", publication=None, rights={}, status_note=None)
+        self.reg.set_rights("au-fr-x", "approved", territory="Worldwide", commercial=True, attribution="A", expires="perpetual"); self.reg.set_pool_status("au-fr-x", "active")
+        g, calls = smart_guard(); p = self.provider(g, per_run=64, census=True, census_languages=("fr",)); out = p.run()
+        self.assertEqual(out["enriched"], 5); self.assertEqual(self.reg.census_progress("fr"), (5, 5)); self.assertEqual(self.reg.census_progress("en")[0], 0)
+        self.assertTrue(self.reg.complete("fr"))                                         # the author's book is not a Gutendex book
+        self.assertFalse(self.reg.complete("en"))
+        self.assertEqual(p.run()["requested"], 0); self.assertEqual(self.reg.last_run("gutendex")["completeness"], 1.0)   # nothing left: a clean, finished run
+
     def test_a_full_census_makes_percentiles_possible(self):
         g, _calls = smart_guard(); p = self.provider(g, per_run=64, census=True)
         self.assertFalse(self.reg.complete("en")); p.run()
@@ -822,6 +833,30 @@ class AdminTests(core.OceanBase):
         self.assertEqual(c.get("/api/y").status_code, 200)                                              # ordinary traffic has its own bucket
 
 
+class CensusSettingTests(unittest.TestCase):
+    def runtime_with(self, value):
+        import os
+        old = os.environ.get("LR_GUTENDEX_CENSUS")
+        if value is None: os.environ.pop("LR_GUTENDEX_CENSUS", None)
+        else: os.environ["LR_GUTENDEX_CENSUS"] = value
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                from app import create_app
+                app = create_app({"TESTING": True, "INSTANCE_DIR": Path(tmp) / "i", "DB_PATH": Path(tmp) / "a.db", "EMBEDDED_WORKER": False})
+                g = app.runtime.gutendex
+                return g.census, g.census_languages, g.per_run, g.interval
+        finally:
+            os.environ.pop("LR_GUTENDEX_CENSUS", None) if old is None else os.environ.__setitem__("LR_GUTENDEX_CENSUS", old)
+
+    def test_the_census_setting_forms(self):
+        self.assertEqual(self.runtime_with(None)[:2], (False, None))
+        self.assertEqual(self.runtime_with("0")[:2], (False, None))
+        self.assertEqual(self.runtime_with("1")[:2], (True, ("en", "fr", "zh")))
+        census, langs, per_run, interval = self.runtime_with("fr, zh")
+        self.assertEqual((census, langs, per_run, interval), (True, ("fr", "zh"), 640, 600.0))
+        self.assertEqual(self.runtime_with("de")[:2], (False, None))                    # nothing valid named: stay off
+
+
 class SecretKeyWarningTests(unittest.TestCase):
     def test_production_without_a_stable_key_is_called_out_in_the_log(self):
         import hardening
@@ -859,3 +894,73 @@ class LoadGateTests(unittest.TestCase):
     def test_a_hundred_readers_with_a_bounded_queue_and_loud_fallbacks(self):
         report = self.check(100, 2, warm=100)
         self.assertGreater(report["outcomes"]["fallback_draws"], 0)                               # overload is visible, never silent
+
+
+class SchedulingTests(core.OceanBase):
+    """A reader's own pick is never stuck behind the jobs that only grow the library (the "33% on first open" report)."""
+
+    def records(self, n, seed):
+        return self.rt.universe.random_candidates("en", n, random.Random(seed))
+
+    def test_background_jobs_wait_for_a_visitor_and_use_only_their_slot(self):
+        w = self.rt.worker
+        bg = self.records(3, 1)
+        for r in bg: w.enqueue(prep.COLD, "en", r, prep.BACKGROUND)
+        visitor = self.records(1, 99)[0]
+        self.assertTrue(w.request_cold("en", visitor)[0])
+        first = w._next_job(0)
+        self.assertEqual(first.priority, 0)                                              # the person goes first
+        self.assertIsNone(w._next_job(0))                                                # nothing background starts while they wait
+        w._finish(first, done=True)
+        second = w._next_job(0)
+        self.assertGreaterEqual(second.priority, prep.BACKGROUND)
+        self.assertIsNone(w._next_job(0))                                                # only one background job at a time
+        w._finish(second, done=True)
+        self.assertIsNotNone(w._next_job(0))
+
+    def test_a_visitor_job_that_is_only_waiting_for_a_retry_does_not_hold_the_library_back(self):
+        w = self.rt.worker
+        visitor = self.records(1, 7)[0]; w.request_cold("en", visitor)
+        job = w._next_job(0); w._finish(job, requeue_after=600)                         # it failed once and will retry in ten minutes
+        w.enqueue(prep.COLD, "en", self.records(1, 8)[0], prep.BACKGROUND)
+        taken = w._next_job(0)
+        self.assertIsNotNone(taken); self.assertGreaterEqual(taken.priority, prep.BACKGROUND)
+
+    def test_a_job_that_waits_for_the_courtesy_gap_says_so_instead_of_claiming_to_download(self):
+        w = self.rt.worker; seen = []
+        class Gate:
+            def wait(inner): seen.append([(j.stage, j.percent) for j in w._jobs.values()][0])
+        w.gate = Gate()
+        record = self.records(1, 3)[0]
+        w.enqueue(prep.COLD, "en", record, 0); w.run_pending()
+        self.assertEqual(seen, [("queued", 6)])                                          # waiting for its turn, not "fetching 12%"
+        self.assertTrue(self.rt.shelf.has("en", record["id"]))
+
+    def test_the_background_slot_is_a_setting(self):
+        from runtime import settings_from_env
+        import os
+        os.environ["LR_BACKGROUND_SLOTS"] = "2"
+        try: self.assertEqual(settings_from_env().background_slots, 2)
+        finally: del os.environ["LR_BACKGROUND_SLOTS"]
+
+
+class UiAdjustmentTests(unittest.TestCase):
+    """Source-level guards for the reveal/hide adjustments (the behaviour itself was checked in a real browser)."""
+
+    def read(self, path):
+        return Path(path).read_text(encoding="utf-8")
+
+    def test_hide_does_not_move_the_page(self):
+        self.assertIn("ui.reveal.focus({ preventScroll: true })", self.read("static/js/app.js"))
+
+    def test_the_phone_puts_the_revealed_card_below_the_reading_area(self):
+        css = self.read("static/mobile.css")
+        self.assertRegex(css, r"#book-details \{ order: 2; \}")
+        self.assertRegex(css, r"\.stage \{ order: 1;")
+        self.assertRegex(css, r"#view-roulette \.banner \{ order: 3;")                     # notices stay last
+
+    def test_no_excerpt_and_no_empty_row_above_the_title(self):
+        html = self.read("templates/index.html")
+        self.assertNotIn("book-teaser", html); self.assertNotIn("card-top", html)
+        self.assertRegex(html, r'<div class="title-row">\s*<h2 id="book-title"></h2>\s*<button id="btn-hide"')
+        self.assertNotIn("teaserFrom", self.read("static/js/app.js") + self.read("static/js/bookcard.js"))

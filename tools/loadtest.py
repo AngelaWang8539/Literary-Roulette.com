@@ -44,10 +44,13 @@ def run(readers=100, spins=4, catalogue=2000, cold_ms=30, queue_cap=40, workers=
         csv = write_catalog_csv(tmp / "c.csv.gz", en=catalogue, fr=30, zh=20)
         fetched, fetch_threads, lock = [], set(), threading.Lock()
 
+        warming = threading.Event(); warming.set()                    # the pre-warm is not part of the measured run: no artificial delay
+
         def fetcher(book):
             with lock:
                 fetched.append(book["gutenberg_id"]); fetch_threads.add(threading.current_thread().name)
-            time.sleep(cold_ms / 1000)
+            if not warming.is_set():
+                time.sleep(cold_ms / 1000)
             return source.clean_for_language(fake_gutenberg(book["title"], seed=book["gutenberg_id"], paragraphs=40), "en")
 
         app = create_app(dict(TESTING=True, INSTANCE_DIR=tmp / "inst", DB_PATH=tmp / "a.db", BOOKS=[], DATA_DIR=tmp / "data", RNG=random.Random(seed),
@@ -56,10 +59,13 @@ def run(readers=100, spins=4, catalogue=2000, cold_ms=30, queue_cap=40, workers=
         rt = app.runtime
         if not rt.sync.run():
             raise RuntimeError("the synthetic catalogue did not open")
+        print(f"Preparing {warm} books so the lake is not empty ...", file=sys.stderr, flush=True)
         for record in rt.universe.random_candidates("en", warm, random.Random(seed + 1)):          # a lake that already holds `warm` books
             rt.worker.enqueue("cold", "en", record, 5)
         rt.worker.run_pending()
         warmed, fetched[:] = len(rt.lake("en")), []
+        warming.clear()
+        print(f"Running {readers} readers x {spins} spins ... (a few seconds; Ctrl-C is not needed)", file=sys.stderr, flush=True)
         rt.worker.start(scheduler=False)
 
         lat, errors, depth, stop = {"draw": [], "poll": [], "reveal": [], "another": []}, [], [], threading.Event()

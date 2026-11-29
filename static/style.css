@@ -277,8 +277,9 @@ a { color: var(--ink); }
 .details { --pad: 1.25rem; margin-top: 1.25rem; padding: var(--pad); border: 1px solid var(--card-line); border-radius: 12px; background: var(--paper); box-shadow: 0 1px 2px rgba(60, 50, 20, .05), 0 8px 22px rgba(60, 50, 20, .07); overflow: hidden; }
 .details[hidden] { display: none; }
 .details-body > :not(.awareness) { max-width: 46rem; }   /* readable measure; the poll band below still spans the full card */
-.card-top { display: flex; align-items: center; justify-content: space-between; gap: .6rem; margin-bottom: .5rem; }
-.hide-link { margin-left: auto; padding: .3rem .1rem; border: 0; background: none; color: var(--muted); font: inherit; font-size: .85rem; cursor: pointer; }
+.title-row { display: flex; align-items: baseline; justify-content: space-between; gap: .8rem; }   /* the title, with Hide at its right: no empty row above the card */
+.title-row h2 { min-width: 0; }
+.hide-link { flex: none; margin-left: auto; padding: .3rem .1rem; white-space: nowrap; border: 0; background: none; color: var(--muted); font: inherit; font-size: .85rem; cursor: pointer; }
 .hide-link:hover { color: var(--ink); text-decoration: underline; }
 .details h2 { margin: 0; font-family: var(--serif); font-size: clamp(1.45rem, 1.1rem + 1.4vw, 1.9rem); line-height: 1.2; }
 .details h3 { margin: 0; }
@@ -290,12 +291,11 @@ a { color: var(--ink); }
 .chips li:nth-child(2) { background: rgba(79, 102, 64, .12); color: #3f5230; }
 .chips li:nth-child(3) { background: rgba(52, 78, 96, .12); color: #2f4756; }
 .details .description { margin: .8rem 0 0; font-size: 1rem; }
-.teaser { position: relative; margin: .9rem 0 0; padding: .1rem 0 .1rem 2.4rem; border-left: 3px solid var(--card-line); font-family: var(--serif); font-style: italic; font-size: 1.05rem; line-height: 1.55; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.teaser::before { content: "\201C"; position: absolute; left: .55rem; top: -.1rem; font: normal 700 2.6rem/1 var(--serif); color: #c9ad82; }
 .details .meta { margin: .6rem 0 0; font-size: .78rem; color: var(--muted); }
 /* status badges: a soft fill per tier, words first, the mark is decoration */
 .popularity-badge { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: 0; }
 .popularity-badge[hidden] { display: none; }
+.popularity-badge:not([hidden]) { margin-bottom: .6rem; }
 .popularity-pill, .popularity-new { display: inline-flex; align-items: center; gap: .35rem; padding: .15rem .7rem; border-radius: 999px; font-size: .78rem; font-weight: 600; border: 1px solid var(--card-line); background: var(--tan); color: var(--ink); }
 .popularity-new { background: #e4e8cf; border-color: #c6cd9f; color: #4a5521; }
 .tier-jackpot .popularity-pill, .tier-lucky .popularity-pill { background: #f6ecd0; border-color: #d9bd6b; }

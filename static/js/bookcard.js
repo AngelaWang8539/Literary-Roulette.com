@@ -1,4 +1,4 @@
-// Text helpers for the book card. Pure functions, no DOM: change how names, tags or the pull-quote are shaped here and nowhere else.
+// Text helpers for the book card. Pure functions, no DOM: change how names and tags are shaped here and nowhere else.
 const ROLE_LABEL = { illustrator: "Illustrated by", translator: "Translated by", editor: "Edited by", compiler: "Compiled by" };
 const YEARS = /,?\s*\(?\s*(\d{3,4})\??\s*-\s*(\d{3,4})?\??\s*\)?\s*$/;
 const SUFFIX = /^(jr|sr|ii|iii|iv)\.?$/i;
@@ -48,16 +48,4 @@ export function cleanGenres(list) {
     if (t && !seen.has(t.toLowerCase())) { seen.add(t.toLowerCase()); out.push(t); }
   }
   return out;
-}
-
-/** The first complete, readable sentence of the passage the person just read (a pull-quote), or "" when there is none. */
-export function teaserFrom(text) {
-  const t = String(text == null ? "" : text).replace(/\s+/g, " ").trim();
-  const cjk = /[\u3400-\u9fff]/.test(t);
-  const min = cjk ? 14 : 40, max = cjk ? 90 : 170;
-  for (const m of t.matchAll(/[^.!?\u3002\uff01\uff1f]+[.!?\u3002\uff01\uff1f]+["\u201d\u2019')\u300d]*/g)) {
-    const s = m[0].trim();
-    if (s.length >= min && s.length <= max && /^["\u201c\u2018'(\u300c]?[\p{Lu}\p{Lo}\d]/u.test(s)) return s;
-  }
-  return "";
 }

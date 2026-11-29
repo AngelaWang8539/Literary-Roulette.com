@@ -25,7 +25,7 @@
     $("summary").innerHTML = [
       chip("books", r.books.toLocaleString()), chip("drawable", Object.values(r.eligible).reduce((a, b) => a + b, 0).toLocaleString()),
       chip("queue", `${w.queued}+${w.active}`), chip("wait", d.queue_wait + " s"), chip("downloads paused", w.breaker_open ? "yes" : "no"),
-      chip("ready-shelf fallbacks", m.fallback_served || 0), chip("percentile badges", Object.entries(d.percentile_ready).map(([k, v]) => k + (v ? " ✓" : " –")).join(" ")),
+      chip("ready-shelf fallbacks", m.fallback_served || 0), chip("percentile badges", Object.entries(d.percentile_ready).map(([k, v]) => { const [got, need] = d.percentile_progress[k]; return `${k} ${v ? "✓" : need ? Math.round((100 * got) / need) + "%" : "–"}`; }).join(" · ")),
     ].join("");
   }
 
@@ -63,7 +63,7 @@
     });
     const guards = Object.values(d.guards).map((g) => `${esc(g.name)}: ${g.circuit_open ? "<b>circuit open</b> (" + g.circuit_seconds_left + " s)" : "closed"}, ${g.requests} requests, ${g.retries} retries`).join(" · ");
     $("sources").innerHTML = "<tr><th>Provider</th><th>Latest attempt</th><th>Last good run</th><th>Records</th><th>Complete</th><th>Retries</th><th>Error class</th></tr>" +
-      rows.join("") + `<tr><td colspan="7" class="muted">${guards}. Gutendex census ${d.gutendex.census ? "on" : "off"}, every ${d.gutendex.interval_hours} h.</td></tr>`;
+      rows.join("") + `<tr><td colspan="7" class="muted">${guards}. Gutendex census ${d.gutendex.census ? "on (" + (d.gutendex.census_languages || []).join(", ") + ")" : "off"}, every ${d.gutendex.interval_hours} h.</td></tr>`;
   }
 
   const views = { books, imports, sources };

@@ -3,8 +3,9 @@
 For ids the library actually holds (prepared books, the top lists) it asks Gutendex for up to 32 books per request and records,
 per book: a dated provider snapshot (normalized fields + hash of the raw answer), a download-count observation (NULL when
 absent), and catalogue fields (subjects, bookshelves) that an admin has not confirmed. A copyright flag holds a book for review.
-Census mode (LR_GUTENDEX_CENSUS=1) widens the targets to the whole eligible catalogue, oldest observation first; only a finished
-census lets percentile badges appear (registry.complete). Runs are recorded; a failed or partial run never removes data.
+Census mode widens the targets to the eligible catalogue (all languages, or only the ones named: LR_GUTENDEX_CENSUS=fr,zh), oldest
+observation first; only a finished census of a language lets its percentile badges appear (registry.complete). The small languages
+finish in minutes (about 32 books per request); English takes hours. Runs are recorded; a failed or partial run never removes data.
 """
 import hashlib
 import json
@@ -32,9 +33,10 @@ def normalize(book):
 class Gutendex:
     NAME = "gutendex"
 
-    def __init__(self, registry, guard, *, prefer=lambda: (), per_run=160, interval=6 * 3600, fresh_days=7, census=False, enabled=True, clock=time.time):
+    def __init__(self, registry, guard, *, prefer=lambda: (), per_run=160, interval=6 * 3600, fresh_days=7, census=False, census_languages=None, enabled=True, clock=time.time):
         self.registry, self.guard, self._prefer = registry, guard, prefer
         self.per_run, self.interval, self.fresh, self.census, self.enabled, self._clock = int(per_run), float(interval), fresh_days * 86400, census, enabled, clock
+        self.census_languages = tuple(census_languages) if census_languages else None
 
     def due(self):
         if not self.enabled:
@@ -59,7 +61,7 @@ class Gutendex:
         """One bounded run. Returns the recorded result dict."""
         run, retries_before = self.registry.start_run(self.NAME), self.guard.stats.get("retries", 0)
         targets = self.registry.enrichment_targets(limit=self.per_run, stale_before=self._clock() - self.fresh,
-                                                   prefer=list(self._prefer()), census=self.census)
+                                                   prefer=list(self._prefer()), census=self.census, languages=self.census_languages)
         done = missing = 0
         state, error = "ok", None
         try:
@@ -85,7 +87,7 @@ class Gutendex:
         except (fetchguard.FetchError, ValueError) as exc:
             state, error = ("partial" if done or missing else "failed"), exc
         retries = self.guard.stats.get("retries", 0) - retries_before
-        self.registry.finish_run(run, state, records=done + missing, completeness=(done + missing) / max(1, len(targets)), retries=retries,
+        self.registry.finish_run(run, state, records=done + missing, completeness=1.0 if not targets else (done + missing) / len(targets), retries=retries,
                                  error_class=getattr(error, "error_class", type(error).__name__) if error else None, error=error)
         return {"state": state, "requested": len(targets), "enriched": done, "not_found": missing, "error": str(error) if error else None}
 

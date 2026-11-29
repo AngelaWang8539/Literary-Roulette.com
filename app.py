@@ -417,7 +417,8 @@ def create_app(test_config=None):
         return jsonify(ok=True, registry=rt.registry.summary(), universe={"counts": rt.universe.counts, "generated_at": rt.universe.generated_at,
                                                                                "available": rt.universe.available, "ineligible": len(rt.universe.ineligible)},
                        worker=rt.worker.status(), metrics=metrics.snapshot(), queue_wait=round(rt.worker.estimated_wait(), 1),
-                       percentile_ready={code: rt.registry.complete(code) for code in LANGUAGES})
+                       percentile_ready={code: rt.registry.complete(code) for code in LANGUAGES},
+                       percentile_progress={code: rt.registry.census_progress(code) for code in LANGUAGES})
 
     @app.get("/api/admin/registry/books")
     def admin_books():
@@ -445,7 +446,7 @@ def create_app(test_config=None):
         if (denied := admin_gate()):
             return denied
         return jsonify(ok=True, providers=rt.registry.provider_status(), guards={k: g.status() for k, g in rt.guards.items()},
-                       catalogue=rt.sync.status(), gutendex={"enabled": rt.gutendex.enabled, "due": rt.gutendex.due(), "census": rt.gutendex.census,
+                       catalogue=rt.sync.status(), gutendex={"enabled": rt.gutendex.enabled, "due": rt.gutendex.due(), "census": rt.gutendex.census, "census_languages": rt.gutendex.census_languages,
                                                               "interval_hours": rt.gutendex.interval / 3600})
 
     def registry_action(fn, *args, rebuild=False, **kw):
