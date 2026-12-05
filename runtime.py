@@ -46,7 +46,7 @@ def load_secret(instance_dir):
 
 def settings_from_env(overrides=None):
     env, kw = os.environ, {}
-    names = {"LR_FIRST_WAVE": "first_wave", "LR_MAX_WAVE": "max_wave", "LR_PREP_WORKERS": "workers",
+    names = {"LR_WAVE_SIZE": "wave_size", "LR_BACKGROUND_CAP": "background_cap", "LR_PREP_WORKERS": "workers",
              "LR_SOURCE_CONCURRENCY": "source_concurrency", "LR_SOURCE_MIN_INTERVAL": "min_interval",
              "LR_PREP_CHECK_SECONDS": "check_interval", "LR_MAX_COLD_WAIT": "max_cold_wait", "LR_QUEUE_CAP": "queue_cap",
              "LR_BACKGROUND_SLOTS": "background_slots"}

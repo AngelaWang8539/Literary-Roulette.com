@@ -6,6 +6,7 @@ import { splitPassages } from "./chunker.js";
 import * as roulette from "./roulette.js";
 import * as Librarian from "./librarian.js";
 import { createTicketPouch } from "./tickets.js";
+import { createActionGate } from "./actiongate.js";
 import { badgeText } from "./badge.js";
 import { formatAuthor, cleanGenres } from "./bookcard.js";
 import {cardBlob, shareOrDownload, describeShare, shareLink} from "./sharecard.js";
@@ -25,8 +26,8 @@ const ui = {
 };
 const buttons = { start: ui.start, another: ui.another, reveal: ui.reveal, spin: ui.spin };
 const counts = { passages: 0, books: 0, links: 0 };
-const busy = new Set();
-let latest = 0;
+const gate = createActionGate();
+let panelOn = true;                      // false only while there is nothing to read (empty shelf)
 const LANGUAGE = document.body.dataset.language || "en";
 
 // What is on screen right now.
@@ -56,13 +57,20 @@ function setStatus(message, kind) {
   ui.status.className = "status" + (kind ? " " + kind : "");
 }
 function updateCounts() { $("count-passages").textContent = counts.passages; $("count-books").textContent = counts.books; $("count-links").textContent = counts.links; }
-function setPanelEnabled(on) { [ui.another, ui.reveal, ui.spin].forEach((b) => { b.disabled = !on; }); }
+// The three actions (and the start button) are really disabled while any one of them runs, and only then.
+function syncControls() {
+  const running = gate.busy;
+  [ui.another, ui.reveal, ui.spin].forEach((b) => { b.disabled = !panelOn || running; });
+  ui.start.disabled = running;
+}
+function setPanelEnabled(on) { panelOn = on; syncControls(); }
 const slowTimers = {};
 function lock(name, on) {
   const b = buttons[name];
   b.setAttribute("aria-disabled", on ? "true" : "false"); b.classList.toggle("is-busy", on);
   clearTimeout(slowTimers[name]);
   if (on) slowTimers[name] = setTimeout(() => b.classList.add("is-slow"), 1000); else b.classList.remove("is-slow");   // "(loading)" only if it really is slow
+  syncControls();
 }
 async function api(path, body) {
   try {
@@ -80,20 +88,22 @@ function logEvent(event, extra = {}) {
 }
 const pouch = createTicketPouch({ api, language: LANGUAGE });
 
-// Run one server action. Only that action is locked; the other buttons stay usable.
+// Run one server action. Only one runs at a time: its buttons are disabled until it ends, however it ends.
 // The librarian drawing appears only if the task is still running after one second.
 async function act(name, mode, message, task, onOk) {
-  if (busy.has(name)) return;
-  busy.add(name); lock(name, true);
-  const mine = ++latest;
+  const handle = gate.begin(name);
+  if (!handle) return;
+  const focused = document.activeElement;
+  lock(name, true);
   setStatus("Loading\u2026");
   const op = Librarian.begin(mode, message);
   let data;
   try { data = await task(op); } catch { data = { ok: false, code: "network", message: "Could not reach the site. Check your connection and try again." }; }
-  busy.delete(name); lock(name, false);
-  if (mine !== latest) { op.done(); return; }
+  handle.finish(); lock(name, false);                                  // every loading state is cleared first, whatever happened
+  if (focused && focused !== document.body && document.activeElement === document.body) focused.focus({ preventScroll: true });
+  if (handle.stale) { op.done(); return; }                              // a newer view took over: never show an old answer
   if (!data.ok) {
-    const soft = data.code === "no_other_passage" || data.code === "only_one_book";
+    const soft = ["no_other_passage", "only_one_book", "busy"].includes(data.code);   // "busy": nothing wrong with the page, the reader's passage stays
     const message_ = data.message || "Something went wrong. Please try again.";
     soft ? op.done() : op.fail(message_);
     setStatus(message_, soft ? "note" : "error");
@@ -102,7 +112,7 @@ async function act(name, mode, message, task, onOk) {
     return;
   }
   op.done();
-  onOk(data);
+  try { onOk(data); } catch (err) { console.error("Literary Roulette:", err); setStatus("Something went wrong while showing that. Please try again.", "error"); }
 }
 
 // The wait that ends in a real surprise: a uniform random pick from the whole catalogue. Stage names, the draw
@@ -133,7 +143,10 @@ async function drawWhenReady(op) {
     },
     onNotice: (text) => setStatus(text, "note"),
   });
-  if (res.ok && res.ticket?.fallback) setTimeout(() => setStatus("The librarian is very busy, so this passage comes from the ready shelf: a smaller sample of the catalogue.", "note"), 0);
+  if (res.ok && res.ticket?.fallback) {
+    const why = res.ticket.fallback_reason === "source_paused" ? "Project Gutenberg is resting" : "The librarian is very busy";
+    setTimeout(() => setStatus(`${why}, so this passage comes from the ready shelf: a smaller sample of the catalogue. It is temporary.`, "note"), 0);
+  }
   else if (res.ok && pouch.info.mode === "starter") setTimeout(() => setStatus("The catalogue could not be opened, so this is a book from the small starter shelf. The librarian keeps trying.", "note"), 0);
   return res;
 }
@@ -341,7 +354,7 @@ function spinUp() {
 }
 
 // ---------- the three actions ----------
-const startCatalogue = () => { pouch.reset(); S.book = null; return act("start", "catalogue", "Opening the catalogue", drawWhenReady,
+const startCatalogue = () => { if (gate.busy) return; pouch.reset(); S.book = null; return act("start", "catalogue", "Opening the catalogue", drawWhenReady,
   (res) => { showPassage(fromApi(res.ticket)); setStatus("Your passage is ready. Choose any option."); }); };
 function onAnother() {
   if (!S.bookKey) return;
@@ -420,6 +433,7 @@ async function renderHistory() {
   hist.count.textContent = entries.length ? `${entries.length} passage${entries.length === 1 ? "" : "s"} shown.` : (hist.empty.hidden ? "No passages match." : "");
 }
 async function openEntry(entry, reveal) {
+  gate.invalidate();
   if (entry.source === "upload") {
     await loadUploads();
     const rec = upBook(entry.bookKey);

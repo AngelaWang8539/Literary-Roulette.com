@@ -76,7 +76,7 @@ def run(readers=100, spins=4, catalogue=2000, cold_ms=30, queue_cap=40, workers=
 
         def sampler():
             while not stop.is_set():
-                depth.append(rt.worker.store.pending_cold()); time.sleep(0.01)
+                depth.append(rt.worker.store.pending_cold("reader")); time.sleep(0.01)      # the bound is on jobs readers wait on
         threading.Thread(target=sampler, name="sampler", daemon=True).start()
 
         def call(client, kind, path, body):

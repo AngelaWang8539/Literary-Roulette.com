@@ -24,7 +24,10 @@ read from storage, and the librarian shows up mainly for books nobody has opened
 3. `mode = ocean`: three uniform picks. Prepared ones come back as tickets; cold ones as `pending` handles polled via `/api/draw/poll`
    (real stages: queued, fetching with bytes, cleaning, indexing). The librarian shows at once because the wait is certain.
 4. Overload: the original random pick stays a `pending` handle while the wait is bearable. Past `LR_MAX_COLD_WAIT` / `LR_QUEUE_CAP`, or while downloads are
-   paused, the pick is served from the ready shelf and flagged (`fallback`, per ticket). The original pick is still prepared later, within the queue bound.
+   paused, the pick is served from the ready shelf and flagged (`fallback`, per ticket; `fallback.repeats` when the reader has met every ready book and the
+   oldest-met ones come back). Only reader jobs count toward the wait and `LR_QUEUE_CAP`; library-growing jobs yield to readers and have their own bound.
+   With nothing ready to serve, the answer is a plain 200 `{ok: false, code: "busy"}` with a message and `fallback.kind = "exhausted"`, never a bare 503.
+   The original pick is still prepared later, within the background bound.
 5. `mode = starter` only when the catalogue could not be opened at all (said out loud on the page).
 6. While the visitor reads, the pouch refills quietly, so the next spin is usually instant.
 

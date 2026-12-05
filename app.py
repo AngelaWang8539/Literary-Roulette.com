@@ -134,8 +134,9 @@ def create_app(test_config=None):
         return None
 
     def not_ready(language):
+        # Nothing to serve is an expected state, not a server fault: a plain 200 the page can explain, never a bare 503.
         return fail("empty_shelf", f"No {LANGUAGES[language]} books are ready yet. The librarian is opening the catalogue; "
-                    "try again in a moment, or run `python tools/prepare_shelf.py`.", 503)
+                    "try again in a moment, or run `python tools/prepare_shelf.py`.", 200, retry_after=5)
 
     def ocean_state(language):
         sync = rt.sync.status()
@@ -224,14 +225,15 @@ def create_app(test_config=None):
         except (TypeError, ValueError):
             count = app.config["BATCH_SIZE"]
         count = max(1, min(count, app.config["MAX_BATCH"]))
-        seen = set(clean_tokens(body.get("seen")))
+        seen_order = clean_tokens(body.get("seen"))               # this reader's own history, oldest first
+        seen = set(seen_order)
         avoid = {b["id"] for t in clean_tokens(body.get("avoid"), 20) if (b := cat.book_by_token(t))}
         mode = rt.mode(language)
         if mode == "opening":
             sync = rt.sync.status()
             return fail("catalogue_opening", "The librarian is opening the catalogue.", 503, retry_after=1,
                         progress={"message": sync.get("message") or "Opening the catalogue\u2026", "percent": sync.get("percent")})
-        out, pending, restarted, shed, why = [], [], False, 0, None
+        out, pending, restarted, shed, why, repeats = [], [], False, 0, None, False
         metrics.incr("draws")
         if mode == "starter":                    # the catalogue could not be opened: a small bundled shelf, said out loud
             ids = rt.starters(language)
@@ -264,24 +266,32 @@ def create_app(test_config=None):
                     rt.worker.queue_in_background(language, record)      # still prepare the original pick later: the library stays a fair sample
             if len(out) + len(pending) < count:           # keep the reader's pouch stocked from the ready shelf
                 taken = {t["book_token"] for t in out} | {p["handle"] for p in pending}
-                used_tokens = seen | taken
-                ready_pool = tuple(dict.fromkeys((*rt.lake(language), *rt.starters(language))))
-                fresh_ready = [bid for bid in ready_pool
-                               if bid not in avoid and bid not in rt.universe.ineligible and cat.book_token(bid) not in used_tokens]
-                backups, _ = draw.pick_books(fresh_ready, cat.book_token, count - len(out) - len(pending), set(), rng())
+                # Shared stock is never used up by reading it: each reader's own history only orders the choice. Repeats are
+                # allowed only in a real fallback (a fresh pick could not be prepared in time), and the reply says so.
+                ready_pool = [bid for bid in rt.fallback_pool(language) if bid not in rt.universe.ineligible and cat.book_token(bid) not in taken]
+                if shed:
+                    backups, repeats = draw.pick_fallback(ready_pool, cat.book_token, count - len(out) - len(pending), seen_order, rng(), avoid)
+                else:
+                    backups, _ = draw.pick_books([b for b in ready_pool if cat.book_token(b) not in seen], cat.book_token, count - len(out) - len(pending), set(), rng(), avoid)
                 served = [t for t in (random_ticket(language, cat, bid) for bid in backups) if t]
                 if shed:
                     for t in served:
                         t["fallback"] = True                  # the reader's page can say this pick came from the ready shelf
+                        t["fallback_reason"] = why
                     if served:
                         metrics.incr("fallback_served", len(served))
                 out.extend(served)
         fallback = {"kind": "ready_shelf", "reason": why, "temporary": True} if shed and why and out else None
+        if fallback and repeats:
+            fallback["repeats"] = True                        # the reader has met every ready book: some are shown again, oldest first
         if restarted:
             metrics.incr("restarts")
         if not out and not pending:
-            if shed:
-                return fail("busy", "The librarian is busy right now. Try again in a moment.", 503, retry_after=3)
+            if shed:                                          # genuine exhaustion: no fresh pick in time AND nothing ready to serve
+                metrics.incr("exhausted")
+                message = ("Project Gutenberg is resting and no prepared book is available yet. Your passage stays here; try again in a moment."
+                           if why == "source_paused" else "The librarian is busy right now and no prepared book is available yet. Your passage stays here; try again in a moment.")
+                return fail("busy", message, 200, retry_after=3, fallback={"kind": "exhausted", "reason": why, "temporary": True})
             return fail("only_one_book", "Only one usable book is available in this collection.", 200)
         return jsonify(ok=True, mode=mode, language=language, tickets=out, pending=pending, shed=shed, fallback=fallback,
                        restarted=restarted, total=rt.universe.count(language), ready_books=len(rt.lake(language)))
