@@ -10,6 +10,9 @@ import time
 from pathlib import Path
 
 
+BACKGROUND_PRIO = 5      # jobs at or above this only grow the shared library; below it a reader is waiting on them
+
+
 class JobStore:
     def __init__(self, path, clock=time.time):
         self.path, self._clock = Path(path), clock
@@ -51,13 +54,17 @@ class JobStore:
         key, state, stage, percent, detail, error, prio, queued_at, moved, kind = row
         ahead = 0
         if state == "queued":
-            ahead = c.execute("""SELECT COUNT(*) FROM jobs WHERE kind='cold' AND key != ? AND (state='running' OR
+            # A reader waits only behind other readers: library-growing jobs never sit "ahead" of a reader's pick.
+            readers_only = "" if prio >= BACKGROUND_PRIO else f" AND prio < {BACKGROUND_PRIO}"
+            ahead = c.execute(f"""SELECT COUNT(*) FROM jobs WHERE kind='cold' AND key != ?{readers_only} AND (state='running' OR
                                  (state='queued' AND (prio < ? OR (prio = ? AND queued_at < ?))))""", (key, prio, prio, queued_at)).fetchone()[0]
         return {"key": key, "state": state, "stage": stage, "percent": percent, "detail": detail or "", "error": error,
                 "moved": moved or 0, "ahead": ahead, "kind": kind}
 
-    def pending_cold(self):
-        return self._conn().execute("SELECT COUNT(*) FROM jobs WHERE kind='cold' AND state IN ('queued','running')").fetchone()[0]
+    def pending_cold(self, kind="all"):
+        """Queued or running cold jobs. kind="reader": only those a reader is waiting on; "background": only library-growing ones."""
+        scope = {"all": "", "reader": f" AND prio < {BACKGROUND_PRIO}", "background": f" AND prio >= {BACKGROUND_PRIO}"}[kind]
+        return self._conn().execute(f"SELECT COUNT(*) FROM jobs WHERE kind='cold' AND state IN ('queued','running'){scope}").fetchone()[0]
 
     def prune(self, finished_after=600.0, abandoned_after=900.0):
         """Keep the table small: forget finished jobs, and fail jobs whose process disappeared."""

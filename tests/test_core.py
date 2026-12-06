@@ -230,8 +230,8 @@ class AppTests(unittest.TestCase):
         return self.client.post(path, json=body).get_json()
 
     def test_empty_shelf_gives_an_honest_status_and_never_blocks(self):
-        res = self.client.post("/api/draw", json={}); self.assertEqual(res.status_code, 503)
-        self.assertEqual(res.get_json()["code"], "empty_shelf")
+        res = self.client.post("/api/draw", json={}); self.assertEqual(res.status_code, 200)       # expected state, not a server fault
+        self.assertEqual((res.get_json()["ok"], res.get_json()["code"]), (False, "empty_shelf"))
 
     def test_draw_returns_distinct_sealed_tickets_without_titles(self):
         self.prepare()
@@ -455,7 +455,7 @@ class SyncTests(unittest.TestCase):
 class OceanBase(unittest.TestCase):
     """The whole flow on a synthetic Gutenberg catalogue: random picks, polling, waves, shedding."""
     EN, FR, ZH = 800, 60, 30
-    SETTINGS = dict(min_interval=0, first_wave=2, max_wave=6, library_target=10)
+    SETTINGS = dict(min_interval=0, wave_size=6, library_target=10)
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup); tmp = Path(self.tmp.name)
@@ -522,8 +522,9 @@ class OceanTests(OceanBase):
         queued = []
         for _ in range(12):
             queued.append(self.rt.worker.replenish()); self.rt.worker.run_pending()
-        self.assertEqual(len(self.rt.worker.lake_ids("en")), 10)                 # library_target
-        self.assertEqual(self.rt.worker.replenish(), 0 + self.rt.worker.replenish() * 0)
+        target, wave = self.rt.worker.settings.library_target, self.rt.worker.settings.wave_size
+        self.assertTrue(target <= len(self.rt.worker.lake_ids("en")) <= target + wave)       # whole waves: it may overshoot by less than one wave
+        self.assertEqual(self.rt.worker.replenish(), 0)
         self.assertEqual(len(self.fetched), len(set(self.fetched)))              # no edition fetched twice
         self.assertGreater(queued[0], 0)
 
@@ -534,7 +535,7 @@ class OceanTests(OceanBase):
         self.rt.worker.settings.max_cold_wait = 0.0; self.rt.worker.settings.min_interval = 5.0
         before = len(self.fetched)
         for _ in range(10):
-            self.rt.worker.enqueue(prep.COLD, "en", self.rt.universe.random_candidates("en", 1, random.Random(_ + 50))[0], 5)
+            self.rt.worker.enqueue(prep.COLD, "en", self.rt.universe.random_candidates("en", 1, random.Random(_ + 50))[0], 0)      # readers are waiting
         res = self.post("/api/draw", count=3)
         self.assertGreaterEqual(res["shed"], 1); self.assertGreaterEqual(len(res["tickets"]), 1)
         self.assertTrue(all(t["text"] for t in res["tickets"]))
@@ -545,11 +546,14 @@ class OceanTests(OceanBase):
         w = self.rt.worker; w.settings.min_interval = 2.0
         self.assertEqual(w.estimated_wait(), 0)
         for i in range(5):
-            w.enqueue(prep.COLD, "en", self.rt.universe.random_candidates("en", 1, random.Random(i))[0], 5)
+            w.enqueue(prep.COLD, "en", self.rt.universe.random_candidates("en", 1, random.Random(i))[0], 0)      # five readers waiting
+        self.assertEqual(w.estimated_wait(), 10.0)
+        for i in range(20):                                                       # library-growing jobs add no waiting time for readers
+            w.enqueue(prep.COLD, "en", self.rt.universe.random_candidates("en", 1, random.Random(100 + i))[0], prep.BACKGROUND)
         self.assertEqual(w.estimated_wait(), 10.0)
 
     def test_the_library_is_trimmed_by_age_only_when_it_outgrows_its_target(self):
-        w = self.rt.worker; w.settings.library_target, w.settings.max_wave = 3, 0
+        w = self.rt.worker; w.settings.library_target, w.settings.wave_size = 3, 0
         for i in range(6):
             self.rt.shelf.publish("en", f"pg-en-{900 + i}", ["p"], edition_key="e", content_hash=str(i) * 64, segment_version="v",
                                   external=True, book={"id": f"pg-en-{900 + i}", "title": "t", "text_url": "x", "rights_status": "approved"})
@@ -934,7 +938,7 @@ class SourceFallbackTests(unittest.TestCase):
 class FrontEndTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which("node"), "Node.js is not installed")
     def test_javascript_logic(self):
-        for script in ("front_tests.mjs", "storage_tests.mjs", "share_tests.mjs", "badge_tests.mjs", "bookcard_tests.mjs"):
+        for script in ("front_tests.mjs", "storage_tests.mjs", "share_tests.mjs", "badge_tests.mjs", "bookcard_tests.mjs", "gate_tests.mjs"):
             out = subprocess.run(["node", f"tests/js/{script}"], capture_output=True, text=True, timeout=120)
             self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
 

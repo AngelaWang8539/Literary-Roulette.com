@@ -56,7 +56,7 @@ python tools/sync_catalogue.py --export-seed     # creates data/universe_seed.sq
 | `LR_CATALOGUE_MAX_AGE_HOURS` | `24` | Refresh the catalogue in the background when the index is older. |
 | `LR_LIBRARY_TARGET` | `100` | Prepared books to grow per language. Use `all` in production to prepare the entire catalogue (tens of GB). |
 | `LR_MAX_COLD_WAIT` | `12` | If the queue of new books would make a visitor wait longer than this (seconds), or downloads are paused, the pick is served from the ready shelf **and the page says so** (`fallback` in the answer). The original pick is still prepared later. |
-| `LR_QUEUE_CAP` | `40` | Hard bound on waiting cold jobs, shared by every process. |
+| `LR_QUEUE_CAP` | `40` | Hard bound on the cold jobs **readers** are waiting on, shared by every process. Library-growing jobs have their own bound (`LR_BACKGROUND_CAP`) and never count as reader waiting time. |
 | `LR_CONTACT_EMAIL` / `LR_SITE_URL` | unset | Your contact e-mail (and site) put in the User-Agent of every request to Gutenberg and Gutendex. Set them before going public (`tools/preflight.py` checks). |
 | `LR_ADMIN_TOKEN` | unset | Turns on the Registry Center (`/admin/registry`) and the detailed `/api/shelf/status`. Pick a long random value. |
 | `LR_RATE_ADMIN` | `60` | Admin requests per minute per address. |
@@ -64,7 +64,8 @@ python tools/sync_catalogue.py --export-seed     # creates data/universe_seed.sq
 | `LR_GUTENDEX_HOURS` / `LR_GUTENDEX_PER_RUN` | `6` / `160` | How often, and how many books (32 per request), one enrichment run looks at. |
 | `LR_GUTENDEX_CENSUS` | off | `fr,zh` observes every book of those languages (about 140 + 15 requests, minutes); `1` does all three (English is about 2,000 requests, hours; weekly refresh). Only a finished census of a language lets its percentile badges appear. Be polite to Gutendex: it is a free service. |
 | `LR_BACKGROUND_SLOTS` | `1` | How many library-growing downloads may run at once. They always wait for a reader's own pick. |
-| `LR_FIRST_WAVE` / `LR_MAX_WAVE` | `3` / `12` | Background wave sizes. |
+| `LR_WAVE_SIZE` | `30` | Random books chosen per language in one preparation wave (replaces `LR_FIRST_WAVE` / `LR_MAX_WAVE`). A wave starts while the ready library plus what is on its way is below `LR_LIBRARY_TARGET`, and never on top of an unfinished one. |
+| `LR_BACKGROUND_CAP` | `120` | Hard bound on waiting library-growing jobs, shared by every process. |
 | `LR_SOURCE_CONCURRENCY` / `LR_SOURCE_MIN_INTERVAL` | `2` / `2.0` | Simultaneous downloads / seconds between downloads (Gutenberg courtesy). |
 | `LR_MIRROR_BASES` | unset | Comma-separated extra HTTPS mirror base URLs; insecure HTTP bases are ignored. |
 | `LR_ALLOW_WWW` | `0` | Add `www.gutenberg.org` as the final fallback mirror when set to `1`. |

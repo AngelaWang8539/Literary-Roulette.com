@@ -428,7 +428,7 @@ class DrawRuleTests(core.OceanBase):
     def test_a_busy_queue_falls_back_loudly_and_still_prepares_the_original_picks_later(self):
         for _ in range(2): self.post("/api/draw", count=3); self.rt.worker.run_pending()
         w = self.rt.worker; w.settings.max_cold_wait = 0.0; w.settings.min_interval = 5.0
-        for i in range(2): w.enqueue(prep.COLD, "en", self.rt.universe.random_candidates("en", 1, random.Random(i + 70))[0], 5)
+        for i in range(2): w.enqueue(prep.COLD, "en", self.rt.universe.random_candidates("en", 1, random.Random(i + 70))[0], 0)
         queued = w.store.pending_cold()
         res = self.post("/api/draw", count=3)
         self.assertEqual(res["fallback"]["reason"], "busy"); self.assertTrue(res["fallback"]["temporary"])
@@ -446,12 +446,14 @@ class DrawRuleTests(core.OceanBase):
     def test_a_busy_librarian_with_an_empty_shelf_says_busy_not_one_book(self):
         self.rt.worker._breaker_until = time.time() + 60
         res = self.client.post("/api/draw", json={"count": 3}); body = res.get_json()
-        self.assertEqual((res.status_code, body["code"]), (503, "busy"))
+        self.assertEqual((res.status_code, body["ok"], body["code"]), (200, False, "busy"))        # said plainly, never a bare 503
+        self.assertEqual(body["fallback"]["kind"], "exhausted")
 
     def test_the_queue_is_bounded_whatever_the_load(self):
         w = self.rt.worker; w.settings.queue_cap = 5; w.settings.max_cold_wait = 0.0; w.settings.min_interval = 5.0
         for _ in range(30): self.post("/api/draw", count=3)
-        self.assertLessEqual(w.store.pending_cold(), 5 + 1)
+        self.assertLessEqual(w.store.pending_cold("reader"), 5 + 1)
+        self.assertLessEqual(w.store.pending_cold("background"), w.settings.background_cap)
 
     def test_the_fallback_shelf_never_serves_a_paused_book(self):
         for _ in range(3): self.post("/api/draw", count=3); self.rt.worker.run_pending()

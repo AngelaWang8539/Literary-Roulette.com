@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.5 - reliability: rolling 30-book waves, readers first, honest fallback
+- **Root cause of the Render "fetch new book" failures:** library-growing jobs were counted as reader waiting time, so a wave of background books made every
+  new pick look "busy" and shed it to a ready shelf that is empty on a fresh deploy, ending in a 503. Waiting time and `LR_QUEUE_CAP` now count reader jobs only
+  (`jobstate.pending_cold("reader")`); background jobs have their own bound `LR_BACKGROUND_CAP`. A reader who picks a book that is already queued in the
+  background promotes it, and the shared job store is updated so every process sees it.
+- **Rolling waves:** per language, `LR_WAVE_SIZE` (30) distinct random books, skipping prepared, queued, failed-for-good and ineligible ones, at background priority;
+  each book goes live the moment it is stored. Stock counts only books a reader may be served, so withdrawn books trigger a refill. Replaces `LR_FIRST_WAVE` / `LR_MAX_WAVE`.
+- **Rights are checked again right before a book is published.**
+- **Fallback:** the ready shelf is ordered by the reader's own history (unseen first, then the longest-ago). The reply says why (`fallback.reason`, per-ticket `fallback_reason`)
+  and when repeats are shown (`fallback.repeats`). With nothing to serve, `/api/draw` answers 200 `{ok:false, code:"busy"}` (and `empty_shelf` is 200 too) instead of 503.
+- **Page:** one reading action at a time (`static/js/actiongate.js`): all controls are really disabled while one runs and freed however it ends; answers that arrive after a
+  history entry was opened are dropped; "busy" is shown as a note, not "Problem:".
+- Tests: `tests/test_reliability.py` (en/fr/zh) and `tests/js/gate_tests.mjs`; tests that encoded the old behaviour were updated.
+
 ## 1.4 - first open, hide/reveal behaviour, fr/zh badges
 - **First open is no longer stuck at 33%.** Library-growing jobs now yield to a reader: they wait while any reader's pick is queued or running, and only `LR_BACKGROUND_SLOTS` (default 1) run at once. A pick that is waiting for the courtesy gap shows as waiting, not as "fetching".
 - **Hide keeps your place** (the button no longer scrolls the page back up). **Phone:** revealed details open below the reading area, as on the computer (they were ordered above it). The short excerpt and the empty row above the title are gone; Hide sits on the title row.

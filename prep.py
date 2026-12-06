@@ -40,10 +40,10 @@ class Settings:
 
     def __init__(self, **kw):
         self.library_target = int(kw.get("library_target", 100))     # prepared books wanted per language (10**9 = all)
-        self.first_wave = int(kw.get("first_wave", 3))
-        self.max_wave = int(kw.get("max_wave", 12))
+        self.wave_size = int(kw.get("wave_size", 30))                 # random books chosen per language in one preparation wave
+        self.background_cap = int(kw.get("background_cap", 4 * self.wave_size))   # hard bound on waiting library-growing jobs
         self.max_cold_wait = float(kw.get("max_cold_wait", 12.0))     # seconds of queue a visitor may be asked to wait
-        self.queue_cap = int(kw.get("queue_cap", 40))                 # hard bound on waiting cold jobs (all processes)
+        self.queue_cap = int(kw.get("queue_cap", 40))                 # hard bound on cold jobs READERS wait on (all processes)
         self.background_slots = int(kw.get("background_slots", 1))    # library-growing jobs that may run at once (a visitor's pick never waits behind a crowd of them)
         self.workers = int(kw.get("workers", 3))
         self.source_concurrency = int(kw.get("source_concurrency", 2))
@@ -71,7 +71,7 @@ def _gutenberg_id(book_id):
     return int(parts[2]) if len(parts) == 3 and parts[0] == "pg" and parts[2].isdigit() else None
 
 
-BACKGROUND = 5      # priority of the jobs that only grow the library; a visitor's own pick is priority 0
+BACKGROUND = jobstate.BACKGROUND_PRIO      # priority of the jobs that only grow the library; a visitor's own pick is priority 0
 
 
 class Job:
@@ -95,7 +95,6 @@ class PrepWorker:
         self.failed_path = self.state_dir / "failed.json"
         self._fetch = fetcher or source.fetch_clean_text
         self._fetch_reports_progress = fetcher is None
-        self.wave = {lang: self.settings.first_wave for lang in catalogues}
         self._sleep, self._clock = sleep, clock
         self.rng = rng or random.Random()
         self.state_dir.mkdir(parents=True, exist_ok=True)
@@ -448,6 +447,9 @@ class PrepWorker:
         if not passages:
             raise source.PermanentSourceError("the text did not yield readable passages")
         cold = job.kind == COLD
+        if cold and self.registry and not self.registry.is_eligible(book["id"]):      # rights / pool status can change while a download runs
+            job.withdrawn = True
+            raise source.PermanentSourceError("This book was taken out of the pool while it was being prepared.")
         self.shelf.publish(language, book["id"], passages, edition_key=edition_key_for(book),
                            content_hash=content_hash, segment_version=version, external=cold,
                            book=book if cold else None)
@@ -474,7 +476,7 @@ class PrepWorker:
     def estimated_wait(self):
         """Seconds a newly queued visitor pick would wait: every process's cold jobs ahead of it (shared store), one download
         start per gap. While the circuit breaker is open the wait is reported as long, so draws shed to prepared books."""
-        wait = self.store.pending_cold() * self.settings.min_interval
+        wait = self.store.pending_cold("reader") * self.settings.min_interval        # background jobs yield to readers: they add no waiting time
         if self.breaker_open():
             wait += (self._breaker_until - self._clock()) + self.settings.max_cold_wait + 1
         return wait
@@ -483,6 +485,8 @@ class PrepWorker:
         """Admit AND queue one visitor's cold pick atomically (so concurrent requests cannot overshoot the queue bound).
         Returns (True, None) with the job queued/bumped to the front, or (False, reason) with nothing queued."""
         with self._admit_lock:
+            if not self.breaker_open() and self.has_reader_job(language, record["id"]):
+                return True, None                      # another reader is already waiting on this edition: joining adds nothing to the queue
             admitted, reason = self.admit_cold()
             if admitted and not self.enqueue(COLD, language, record, priority=0):
                 self.bump(language, record["id"])
@@ -494,15 +498,19 @@ class PrepWorker:
             return self.has_room() and self.enqueue(COLD, language, record, priority=5)
 
     def has_room(self):
-        """May one more cold job join the queue at all (hard bound, shared by every process)?"""
-        return not self.breaker_open() and self.store.pending_cold() < self.settings.queue_cap
+        """May one more library-growing job join the queue (hard bound `background_cap`, shared by every process)?"""
+        return not self.breaker_open() and self.store.pending_cold("background") < self.settings.background_cap
+
+    def has_reader_job(self, language, book_id):
+        with self._cv:
+            return any(j.language == language and j.book["id"] == book_id and j.priority < BACKGROUND for j in self._jobs.values())
 
     def admit_cold(self):
         """(True, None) when a visitor may wait for a cold pick; otherwise (False, reason) with reason 'source_paused' (downloads
         are paused after repeated failures) or 'busy' (the queue is longer than max_cold_wait). The caller must TELL the visitor."""
         if self.breaker_open():
             return False, "source_paused"
-        if self.store.pending_cold() >= self.settings.queue_cap or self.estimated_wait() > self.settings.max_cold_wait:
+        if self.store.pending_cold("reader") >= self.settings.queue_cap or self.estimated_wait() > self.settings.max_cold_wait:
             return False, "busy"
         return True, None
 
@@ -510,8 +518,13 @@ class PrepWorker:
         """Progress of the newest job for this book token, from the shared store (any process can answer)."""
         return self.store.view(language, book_token)
 
+    def ready_eligible(self, language):
+        """Prepared books a reader may actually be served (a paused or withdrawn book does not count as stock)."""
+        blocked = self.universe.ineligible if self.universe else ()
+        return sum(1 for bid in self.lake_ids(language) if bid not in blocked)
+
     def lake_deficit(self, language):
-        return max(0, self.lake_target(language) - len(self.lake_ids(language)) - self.pending_cold(language))
+        return max(0, self.lake_target(language) - self.ready_eligible(language) - self.pending_cold(language))
 
     def known_gids(self, language):
         """Editions that must not be drawn again right now: in the lake, queued, failed for good, or a starter book."""
@@ -542,8 +555,12 @@ class PrepWorker:
                     job.priority, job.not_before = 0, 0.0
                     self._push(job)
                     self._cv.notify()
-                    return True
-        return False
+                    bumped = job
+                    break
+            else:
+                return False
+        self._publish(bumped)                   # the shared store must know a reader is waiting now (it drives wait estimates and queue bounds)
+        return True
 
     def find_job(self, language, book_token):
         cat = self.catalogues[language]
@@ -569,31 +586,34 @@ class PrepWorker:
                        for f in self._failed.values())
 
     def replenish(self):
-        """Queue the next wave of fresh random books wherever a lake is below its target. Returns books queued."""
+        """Rolling preparation waves. For each language on its own, while the ready library (plus what is already on its way)
+        is below its target, choose `wave_size` (30) distinct books uniformly at random from the whole eligible catalogue,
+        skipping every book that is prepared, queued, failed for good or ineligible, and queue them at background priority.
+        Books go live one by one as each finishes, so nothing waits for the whole wave. Returns books queued."""
         if not self.settings.replenish or not self.universe or not self.universe.available:
             return 0
         queued = 0
         for language in self.catalogues:
-            deficit = self.lake_deficit(language)
-            if deficit <= 0:
-                self.wave[language] = self.settings.first_wave                  # lake is full: next time start small again
-                continue
-            if self.pending_cold(language) > self.wave[language] // 2:
+            if self.lake_deficit(language) <= 0:
+                continue                                                          # enough stock (counting what is on its way)
+            if self.pending_cold(language) > self.settings.wave_size // 2:
                 continue                                                          # the last wave is still on its way
+            room = self.settings.background_cap - self.store.pending_cold("background")
+            if room <= 0:
+                continue
             skip, known = self.known_gids(language), self.known_book_ids(language)
-            picks = self.universe.random_candidates(language, min(deficit, self.wave[language]), self.rng,
+            picks = self.universe.random_candidates(language, min(self.settings.wave_size, room), self.rng,
                                                     reject=lambda r: r["gutenberg_id"] in skip or r["id"] in known)
             for record in picks:
-                if self.enqueue(COLD, language, record, priority=5):
+                if self.enqueue(COLD, language, record, priority=BACKGROUND):
                     queued += 1
-            self.wave[language] = min(self.settings.max_wave, max(self.wave[language] + 1, int(self.wave[language] * 1.6)))
         return queued
 
     def maintenance(self):
         """Only if the library has grown past its target (plus one wave): retire the OLDEST books, by age alone."""
         self.store.prune()
         for language, cat in self.catalogues.items():
-            for victim in self.shelf.evict_cold(language, self.settings.library_target + self.settings.max_wave):
+            for victim in self.shelf.evict_cold(language, self.settings.library_target + self.settings.wave_size):
                 cat.unregister_external(victim)
 
     def _scheduler(self):
