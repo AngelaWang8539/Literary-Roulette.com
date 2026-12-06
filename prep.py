@@ -22,6 +22,7 @@ import json
 import logging
 import os
 import random
+import sqlite3
 import threading
 import time
 from pathlib import Path
@@ -455,9 +456,18 @@ class PrepWorker:
                            book=book if cold else None)
         if cold:
             self.catalogues[language].register_external(book)
-            if self.registry:
-                self.registry.mark_text(book["id"], "verified", text_hash=content_hash)
+            self._mark_verified(book["id"], content_hash)
         job.stage, job.percent = "ready", 100
+
+    def _mark_verified(self, book_id, content_hash):
+        """Bookkeeping after the book is already live. A busy registry (a long catalogue sync holds its write lock) must not turn a
+        published book into a failed job: an unmarked book is still eligible, so log it and carry on."""
+        if not self.registry:
+            return
+        try:
+            self.registry.mark_text(book_id, "verified", text_hash=content_hash)
+        except sqlite3.OperationalError as exc:
+            log.warning("Book %s is ready, but the registry was busy and could not be updated (%s)", book_id, exc)
 
     # ---- the lake ----------------------------------------------------------------------------
     def pending_cold(self, language):

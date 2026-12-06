@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.1 - Render: pages answering 500 "unknown encoding: idna", and a locked registry
+- `runtime.ensure_idna_codec()` loads the hostname codec once, at start, before any thread. Werkzeug encodes the Host of every request with it and Python keeps a
+  failed codec lookup for the whole process, so one failed import made every page 500 until restart. If the import fails, the real reason is logged and an ASCII-only
+  stand-in keeps the site up.
+- A book that is already live is no longer reported as a failed preparation when the registry is locked by a long catalogue sync (`prep._mark_verified`); an unmarked book is still eligible.
+
 ## 1.5 - reliability: rolling 30-book waves, readers first, honest fallback
 - **Root cause of the Render "fetch new book" failures:** library-growing jobs were counted as reader waiting time, so a wave of background books made every
   new pick look "busy" and shed it to a ready shelf that is empty on a fresh deploy, ending in a 503. Waiting time and `LR_QUEUE_CAP` now count reader jobs only

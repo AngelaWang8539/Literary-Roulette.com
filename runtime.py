@@ -1,4 +1,5 @@
 """Builds the shared pieces (Registry, catalogues, universe, lake/shelf, worker, providers) for the web app and worker.py."""
+import codecs
 import logging
 import os
 import secrets
@@ -20,6 +21,34 @@ from shelf import ReadyShelf
 
 LANGUAGES = {"en": "English", "fr": "Français", "zh": "中文"}
 log = logging.getLogger("literary_roulette.runtime")
+
+
+def ensure_idna_codec():
+    """Make sure hostnames can be encoded ("idna") before any request or download needs it.
+
+    Werkzeug encodes the Host of EVERY request with this codec and urllib does the same for every download. Python remembers a failed
+    codec lookup for the life of the process, so if its import fails even once, every page answers 500 "LookupError: unknown
+    encoding: idna" until the process restarts (seen on Render). So load it now, once, in the main thread. If it cannot be loaded, log the
+    REAL reason (Python hides it) and register a plain-ASCII stand-in, which is all our hostnames need. Returns True for the real codec."""
+    try:
+        import encodings.idna  # noqa: F401
+        "gutenberg.org".encode("idna")
+        return True
+    except Exception:                                   # noqa: BLE001 - whatever is wrong, the site must still start
+        log.exception("The idna codec could not be loaded; hostnames will use an ASCII-only stand-in")
+
+    def search(name):
+        if name != "idna":
+            return None
+        return codecs.CodecInfo(lambda text, errors="strict": (text.encode("ascii", errors), len(text)),
+                                lambda data, errors="strict": (bytes(data).decode("ascii", errors), len(data)), name="idna")
+    codecs.register(search)
+    ensure_idna_codec.stand_in = search                 # so a test can take it out again
+    "gutenberg.org".encode("idna")
+    return False
+
+
+ensure_idna_codec()
 
 
 def load_secret(instance_dir):
