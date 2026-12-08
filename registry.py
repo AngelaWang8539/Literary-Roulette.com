@@ -14,6 +14,7 @@ The roulette itself never reads this file per spin: universe.py builds the read-
 small set of books that are NOT eligible is consulted while drawing. SQLite (WAL) is the durable layer for now; every table
 maps one-to-one onto Postgres, which is how it moves to Supabase when more than one machine needs it (docs/REGISTRY.md).
 """
+import bisect
 import json
 import math
 import sqlite3
@@ -95,6 +96,7 @@ class Registry:
         self.path, self._clock = Path(path), clock
         self._local = threading.local()
         self._complete_cache = {}
+        self._population_cache, self._population_lock = {}, threading.Lock()
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._conn().executescript(SCHEMA_SQL)
 
@@ -547,17 +549,49 @@ class Registry:
         language, value, observed, _status = row
         if not self.complete(language, provider=provider, metric=metric, max_age_days=max_age_days):
             return None
-        sql, params = self._eligible_sql("b")
-        base = f"""FROM popularity_latest p JOIN books b ON b.book_id=p.book_id
-                   WHERE p.provider=? AND p.metric=? AND p.language=? AND p.status='ok' AND p.value IS NOT NULL AND b.provider='gutenberg' AND {sql}"""
-        c = self._conn()
-        total = c.execute(f"SELECT COUNT(*) {base}", (provider, metric, language, *params)).fetchone()[0]
-        above = c.execute(f"SELECT COUNT(*) {base} AND p.value > ?", (provider, metric, language, *params, value)).fetchone()[0]
+        values = self._population(language, provider, metric)
+        total = len(values)
         if not total:
             return None
-        rank = above + 1                                     # ties share a competition rank
+        rank = total - bisect.bisect_right(values, value) + 1       # 1 + the books with MORE downloads                                     # ties share a competition rank
         return {"rank": rank, "total": total, "top_percent": max(1, min(100, math.ceil(rank * 100 / total))),
                 "value": int(value), "observed_at": observed, "language": language}
+
+    def _population(self, language, provider, metric, ttl=300):
+        """Sorted download counts of one language's eligible Gutenberg books. A reveal needs only a rank in this list, and scanning
+        ~78,000 joined rows twice per click made Reveal slow, so it is kept for `ttl` seconds (the data is at most 14 days old anyway).
+        Once it is older than that, the old list is still used while a fresh one is built in the background: only the very first
+        build (nothing to show yet) makes a reader wait."""
+        key = (language, provider, metric)
+        with self._population_lock:
+            hit = self._population_cache.get(key)
+            if hit and hit[0] > time.monotonic():
+                return hit[1]
+            if hit:
+                if not hit[2]:                                    # not already being refreshed
+                    self._population_cache[key] = (hit[0], hit[1], True)
+                    threading.Thread(target=self._build_population, args=(*key, ttl), name="population-refresh", daemon=True).start()
+                return hit[1]
+        return self._build_population(*key, ttl)
+
+    def _build_population(self, language, provider, metric, ttl):
+        sql, params = self._eligible_sql("b")
+        try:
+            rows = self._conn().execute(
+                f"""SELECT p.value FROM popularity_latest p JOIN books b ON b.book_id=p.book_id
+                    WHERE p.provider=? AND p.metric=? AND p.language=? AND p.status='ok' AND p.value IS NOT NULL
+                      AND b.provider='gutenberg' AND {sql}""", (provider, metric, language, *params)).fetchall()
+        except sqlite3.Error:                                     # a busy database: keep serving the old list, try again next time
+            with self._population_lock:
+                hit = self._population_cache.get((language, provider, metric))
+                if hit:
+                    self._population_cache[(language, provider, metric)] = (time.monotonic() + 30, hit[1], False)
+                    return hit[1]
+            raise
+        values = sorted(r[0] for r in rows)
+        with self._population_lock:
+            self._population_cache[(language, provider, metric)] = (time.monotonic() + ttl, values, False)
+        return values
 
     def prune(self, max_age_days=90):
         with self._tx() as c:

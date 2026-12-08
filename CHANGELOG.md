@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.3 - Reveal no longer scans the whole catalogue
+- `/api/book/reveal` ranked the book's popularity with two COUNT queries over every eligible book with a download count (~78,000 joined rows) on EVERY click,
+  about 300 ms on a fast machine and much more on Render's free CPU. The sorted counts are now kept in memory (`registry._population`, 5 minutes) and a rank is a
+  binary search; an expired list keeps serving while a fresh one is built in the background. The whole request is now a few milliseconds of server work.
+
 ## 1.5.2 - starter books cleared
 - The 40 English and 13 Chinese starter books were still `pending_verification`; all are Project Gutenberg editions (public domain in the USA), the same basis as the rest
   of the catalogue and the French starters, so they are now `public_domain_candidate`. A strict launch (`LR_ALLOW_PENDING_RIGHTS=0`) keeps all of them, and a test guards it.

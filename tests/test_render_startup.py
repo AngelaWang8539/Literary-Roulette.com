@@ -91,3 +91,54 @@ class StarterBooksAreClearedTests(unittest.TestCase):
                 total += 1
                 self.assertIn(book["rights_status"], RIGHTS_CLEARED, (name, book["id"]))
         self.assertEqual(total, 40 + 16 + 13)
+
+
+class PercentileSpeedTests(unittest.TestCase):
+    """Reveal asks for a popularity rank. It used to scan the whole population twice per click; now it ranks inside a cached sorted list."""
+
+    def build(self, n=400):
+        import random
+        import sqlite3 as sql
+        import tempfile
+        from pathlib import Path
+        import registry
+        path = Path(tempfile.mkdtemp()) / "r.sqlite"
+        self.addCleanup(lambda: None)
+        self.reg, self.now = registry.Registry(path), 5_000_000.0
+        self.reg._clock = lambda: self.now
+        self.reg.import_gutenberg([{"gutenberg_id": str(i), "languages": "en", "title": f"Book {i}", "authors": "A", "subjects": "", "bookshelves": ""} for i in range(1, n + 1)])
+        rng = random.Random(4)
+        self.values = {i: rng.choice([10, 10, 20, 35, 500, 9000, rng.randint(1, 100000)]) for i in range(1, n + 1)}      # includes ties
+        con = sql.connect(path)
+        con.executemany("INSERT INTO popularity_latest (book_id, provider, metric, period, language, value, rank, observed_at, status) VALUES (?,?,?,?,?,?,?,?,?)",
+                        [(f"pg-en-{i}", "gutendex", "download_count", "all", "en", v, None, self.now, "ok") for i, v in self.values.items()])
+        con.commit(); con.close()
+        self.reg.complete = lambda *a, **k: True
+
+    def test_rank_matches_the_competition_rank_with_ties(self):
+        self.build()
+        for i in (1, 7, 123, 399):
+            v = self.values[i]
+            expected = 1 + sum(1 for x in self.values.values() if x > v)
+            got = self.reg.percentile(f"pg-en-{i}")
+            self.assertEqual((got["rank"], got["total"], got["value"]), (expected, len(self.values), v))
+
+    def test_later_reveals_do_not_scan_the_population_again_and_a_stale_list_refreshes_in_the_background(self):
+        import threading
+        self.build()
+        self.reg.percentile("pg-en-5")
+        builds = []
+        real = self.reg._build_population
+        self.reg._build_population = lambda *a: (builds.append(1), real(*a))[1]
+        for i in range(2, 30):
+            self.reg.percentile(f"pg-en-{i}")
+        self.assertEqual(builds, [])                                     # served from the cached list
+        key = ("en", "gutendex", "download_count")
+        _expires, values, _ = self.reg._population_cache[key]
+        self.reg._population_cache[key] = (0, values, False)             # the list is now older than its ttl
+        answer = self.reg.percentile("pg-en-9")
+        self.assertIsNotNone(answer)                                     # answered at once from the old list ...
+        for t in threading.enumerate():
+            if t.name == "population-refresh":
+                t.join(5)
+        self.assertEqual(len(builds), 1)                                 # ... while exactly one refresh ran
