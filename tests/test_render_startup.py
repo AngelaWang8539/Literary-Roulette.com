@@ -74,3 +74,20 @@ class RegistryBusyTests(ReliabilityBase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StarterBooksAreClearedTests(unittest.TestCase):
+    """The curated starter books are all Project Gutenberg editions, the same source as the whole catalogue. A strict launch
+    (LR_ALLOW_PENDING_RIGHTS=0) hides every book whose rights are not cleared, so none of them may be left 'pending_verification'."""
+
+    def test_every_shipped_starter_book_has_a_cleared_rights_status(self):
+        import json
+        from pathlib import Path
+        from library import RIGHTS_CLEARED
+        root = Path(__file__).resolve().parent.parent / "data"
+        total = 0
+        for name in ("books.json", "fr/books.json", "zh/books.json"):
+            for book in json.loads((root / name).read_text(encoding="utf-8")):
+                total += 1
+                self.assertIn(book["rights_status"], RIGHTS_CLEARED, (name, book["id"]))
+        self.assertEqual(total, 40 + 16 + 13)

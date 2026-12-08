@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.2 - starter books cleared
+- The 40 English and 13 Chinese starter books were still `pending_verification`; all are Project Gutenberg editions (public domain in the USA), the same basis as the rest
+  of the catalogue and the French starters, so they are now `public_domain_candidate`. A strict launch (`LR_ALLOW_PENDING_RIGHTS=0`) keeps all of them, and a test guards it.
+
 ## 1.5.1 - Render: pages answering 500 "unknown encoding: idna", and a locked registry
 - `runtime.ensure_idna_codec()` loads the hostname codec once, at start, before any thread. Werkzeug encodes the Host of every request with it and Python keeps a
   failed codec lookup for the whole process, so one failed import made every page 500 until restart. If the import fails, the real reason is logged and an ASCII-only
