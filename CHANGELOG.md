@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6 - Reveal is instant
+- Each ticket (draw, poll, another passage) carries the book's `card` (title, author, links, popularity), built by the same `book_card()` the reveal route uses.
+  The page keeps it unseen in memory, so Reveal shows it at once with no request, then sends `book_revealed` to `/api/event` in the background (same analytics row and
+  reader-interest signal as before). `/api/book/reveal` remains the fallback for a page without a card, such as a reopened history entry.
+- The title still appears nowhere on the page before the click; only the card names the book. The popularity badge is as of the draw (a ticket lives at most `LR_TICKET_TTL`, 2 h).
+
 ## 1.5.3 - Reveal no longer scans the whole catalogue
 - `/api/book/reveal` ranked the book's popularity with two COUNT queries over every eligible book with a download count (~78,000 joined rows) on EVERY click,
   about 300 ms on a fast machine and much more on Render's free CPU. The sorted counts are now kept in memory (`registry._population`, 5 minutes) and a rank is a
