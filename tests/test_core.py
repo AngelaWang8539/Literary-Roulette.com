@@ -233,13 +233,14 @@ class AppTests(unittest.TestCase):
         res = self.client.post("/api/draw", json={}); self.assertEqual(res.status_code, 200)       # expected state, not a server fault
         self.assertEqual((res.get_json()["ok"], res.get_json()["code"]), (False, "empty_shelf"))
 
-    def test_draw_returns_distinct_sealed_tickets_without_titles(self):
+    def test_draw_returns_distinct_tickets_with_the_title_only_inside_the_sealed_card(self):
         self.prepare()
         res = self.post("/api/draw", count=3)
         self.assertEqual(len({t["book_token"] for t in res["tickets"]}), 3)
-        blob = json.dumps(res)
+        outside = json.dumps({**res, "tickets": [{k: v for k, v in t.items() if k != "card"} for t in res["tickets"]]})
         for word in ("Alpha", "Beta", "Gamma", "Ann"):
-            self.assertNotIn(word, blob)
+            self.assertNotIn(word, outside)                                      # token, ticket and passage give nothing away
+        self.assertEqual({t["card"]["title"] for t in res["tickets"]}, {"Alpha", "Beta", "Gamma"})
 
     def test_reveal_resolves_the_token_and_reads_no_text(self):
         self.prepare()
@@ -500,7 +501,7 @@ class OceanTests(OceanBase):
             self.assertNotRegex(blob, r"Title \d+"); self.assertLessEqual(p["draw_number"], p["total"])
         self.rt.worker.run_pending()
         for r in self.post("/api/draw/poll", handles=[p["handle"] for p in res["pending"]])["results"]:
-            self.assertNotRegex(json.dumps(r["ticket"]), r"Title \d+")
+            self.assertNotRegex(json.dumps({k: v for k, v in r["ticket"].items() if k != "card"}), r"Title \d+")     # only the card names the book
 
     def test_picks_span_the_whole_catalogue_not_a_small_shelf(self):
         self.rt.worker.settings.queue_cap = 10 ** 6                              # nothing is prepared in this test: do not let the bound end it

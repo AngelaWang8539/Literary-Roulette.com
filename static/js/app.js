@@ -188,7 +188,7 @@ async function loadOcean() {
 const fromApi = (d, book = null) => ({ source: "catalogue", token: d.token, ticket: d.ticket, bookKey: d.book_token, passageKey: d.token, text: d.text, notes: [], book, raw: d });
 
 function showPassage(p, { record = true } = {}) {
-  Object.assign(S, { source: p.source, token: p.token || null, ticket: p.ticket || null, bookKey: p.bookKey, passageKey: p.passageKey });
+  Object.assign(S, { source: p.source, token: p.token || null, ticket: p.ticket || null, bookKey: p.bookKey, passageKey: p.passageKey, card: p.raw?.card || null });   // the card stays unseen until Reveal
   ui.start.hidden = true;
   ui.text.textContent = p.text;
   ui.text.scrollTop = 0; ui.text.closest(".passage-scroll")?.scrollTo(0, 0);
@@ -374,6 +374,7 @@ function onSpin() {
 async function doReveal() {
   if (!S.bookKey) return;
   if (S.source === "upload") { S.up.revealed = S.up.cur.bookId; return afterReveal(upPayload(upBook(S.up.cur.bookId))); }
+  if (S.card) { afterReveal(S.card); logEvent("book_revealed"); return; }   // it travelled with the passage: nothing to wait for
   return act("reveal", "load", "Looking up the book\u2026",
     () => api("/api/book/reveal", { language: LANGUAGE, book_token: S.bookKey, ticket: S.ticket || undefined }), (d) => afterReveal(d.book));
 }
