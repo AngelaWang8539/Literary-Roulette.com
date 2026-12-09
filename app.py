@@ -25,8 +25,8 @@ from runtime import LANGUAGES, Runtime
 
 SITE = {"creator_name": "[Your Name]", "contact_email": "[rights contact email to be added]"}
 EVENT_NAMES = ("passage_displayed", "another_passage_requested", "another_book_requested", "book_hidden",
-               "book_saved", "awareness_known", "awareness_unknown", "awareness_unsure", "share_created")
-EVENT_INTEREST = {"passage_displayed": "displayed", "another_passage_requested": "another", "book_saved": "saved"}
+               "book_saved", "book_revealed", "awareness_known", "awareness_unknown", "awareness_unsure", "share_created")
+EVENT_INTEREST = {"passage_displayed": "displayed", "another_passage_requested": "another", "book_saved": "saved", "book_revealed": "reveal"}
 MAX_SEEN_TOKENS = 300
 STAGE_TEXT = {"queued": "Waiting in the queue", "fetching": "Fetching this edition", "cleaning": "Cleaning the text",
               "indexing": "Indexing passages", "ready": "Ready"}
@@ -146,13 +146,29 @@ def create_app(test_config=None):
                 "catalogue": {"state": sync.get("state"), "running": bool(sync.get("running")), "message": sync.get("message"),
                               "percent": sync.get("percent"), "error": sync.get("error")}}
 
+    def book_card(language, cat, book, index):
+        """The book's details: title, author, links and popularity. Metadata only, never the book text."""
+        card = cat.book_payload(book, index)
+        if str(book.get("gutenberg_id") or "").isdigit():       # popularity is read from the freshest complete data at the moment the card is built
+            gid, reg_id, deep = int(book["gutenberg_id"]), f"pg-{language}-{int(book['gutenberg_id'])}", None
+            rank = rt.registry.percentile(reg_id)                # only from a complete, fresh per-language population
+            if rank:
+                deep = popularity_mod.deep_payload(language, rank["rank"], rank["total"], rank["top_percent"], rank["value"],
+                                                   rank["observed_at"], gid=gid)
+            seen_count = None if deep else rt.registry.observed(reg_id)
+            card["popularity"] = rt.popularity.payload(language, gid, deep=deep, observed=seen_count if seen_count and seen_count["status"] == "ok" else None)
+        return card
+
     def make_ticket(language, cat, bid, index):
         text = rt.shelf.read_passage(language, bid, index)
         if text is None:
             return None
         book_token = cat.book_token(bid)
+        book = cat.book_by_token(book_token)
+        # The card travels with the passage so Reveal can be instant: the page keeps it unseen until the reader clicks.
         return {"ticket": tickets.issue(secret_bytes, language, book_token, index, app.config["TICKET_TTL"]),
-                "token": cat.passage_key(bid, index), "book_token": book_token, "language": language, "text": text}
+                "token": cat.passage_key(bid, index), "book_token": book_token, "language": language, "text": text,
+                "card": book_card(language, cat, book, index) if book else None}
 
     # ---- pages -------------------------------------------------------------------------------
     @app.get("/")
@@ -349,7 +365,7 @@ def create_app(test_config=None):
 
     @app.post("/api/book/reveal")
     def reveal():
-        """Metadata only. Never touches the book text."""
+        """The same card the ticket carries, asked for by token: used when the page has no card (a reopened history entry)."""
         body = body_json()
         found = find_book(body.get("book_token"), body.get("language"))
         if not found:
@@ -359,16 +375,7 @@ def create_app(test_config=None):
         index = payload["index"] if payload and payload["book_token"] == body.get("book_token") else None
         analytics.log_event(db_path, "book_revealed", book["id"], f"{book['id']}:{index}" if index is not None else None)
         rt.shelf.note_interest(language, book["id"], "reveal")
-        payload_ = cat.book_payload(book, index)
-        if str(book.get("gutenberg_id") or "").isdigit():       # popularity is looked up fresh at reveal time, never stored stale
-            gid, reg_id, deep = int(book["gutenberg_id"]), f"pg-{language}-{int(book['gutenberg_id'])}", None
-            rank = rt.registry.percentile(reg_id)                # only from a complete, fresh per-language population
-            if rank:
-                deep = popularity_mod.deep_payload(language, rank["rank"], rank["total"], rank["top_percent"], rank["value"],
-                                                   rank["observed_at"], gid=gid)
-            seen_count = None if deep else rt.registry.observed(reg_id)
-            payload_["popularity"] = rt.popularity.payload(language, gid, deep=deep, observed=seen_count if seen_count and seen_count["status"] == "ok" else None)
-        return jsonify(ok=True, language=language, book=payload_)
+        return jsonify(ok=True, language=language, book=book_card(language, cat, book, index))
 
     @app.post("/api/event")
     def event():
