@@ -296,6 +296,50 @@ class FallbackTests(ReliabilityBase):
         self.assertFalse(res["restarted"])                                           # the reader's whole-catalogue history is NOT wiped
 
 
+class QuietTopUpTests(ReliabilityBase):
+    """The page tops its pouch up in the background (`ahead`). Nobody waits for those books, so they must never crowd out a pick someone
+    does wait for, and must never put the ready shelf (with its "very busy" note) in front of a reader."""
+
+    def production_pace(self):
+        w = self.rt.worker
+        w.settings.min_interval, w.settings.max_cold_wait, w.settings.queue_cap = 2.0, 12.0, 40
+        return w
+
+    def test_one_reader_on_a_fresh_server_is_never_shed_by_the_pages_own_top_ups(self):
+        for language in LANGS:
+            with self.subTest(language=language):
+                self.rt.worker.run_pending()                                               # the languages share one queue: start each from an empty one
+                w = self.production_pace()
+                first = self.draw(self.client, language, count=3).get_json()               # the pick the reader waits for
+                self.assertEqual((first.get("shed"), first.get("fallback")), (0, None))
+                for _ in range(6):                                                         # a top-up after each passage shown
+                    res = self.draw(self.client, language, count=3, ahead=True).get_json()
+                    self.assertTrue(res["ok"]); self.assertEqual(res["shed"], 0); self.assertIsNone(res["fallback"])
+                    self.assertFalse(any(t.get("fallback") for t in res["tickets"]))
+                self.assertLessEqual(w.estimated_wait(), w.settings.max_cold_wait)          # room is left for the next pick the reader waits for
+                again = self.draw(self.client, language, count=3).get_json()
+                self.assertEqual(again["shed"], 0)                                          # ... and it is admitted, not turned away
+
+    def test_a_busy_top_up_prepares_quietly_and_shows_nothing_in_place_of_the_pick(self):
+        w = self.production_pace()
+        self.prepare_lake("en", 8, seed=4)
+        for r in self.rt.universe.random_candidates("en", 7, random.Random(31)):
+            w.enqueue(prep.COLD, "en", r, 0)                                              # seven readers waiting: 14 s of queue
+        before = w.store.pending_cold("background")
+        res = self.draw(self.client, "en", count=3, ahead=True).get_json()
+        self.assertTrue(res["ok"]); self.assertEqual((res["shed"], res["fallback"]), (0, None))
+        self.assertFalse(any(t.get("fallback") for t in res["tickets"]))                    # no ready-shelf book in disguise
+        self.assertGreater(w.store.pending_cold("background"), before)                      # the skipped picks still grow the library, later
+
+    def test_a_pick_someone_waits_for_still_gets_the_honest_fallback_when_the_queue_is_overloaded(self):
+        w = self.production_pace()
+        self.prepare_lake("en", 8, seed=4)
+        for r in self.rt.universe.random_candidates("en", 8, random.Random(32)):
+            w.enqueue(prep.COLD, "en", r, 0)
+        res = self.draw(self.client, "en", count=3).get_json()                              # not `ahead`: the reader is waiting now
+        self.assertEqual(res["fallback"]["reason"], "busy")
+
+
 class OutageTests(ReliabilityBase):
     """Timeouts and 503s from the source, through the real download code, per language."""
 

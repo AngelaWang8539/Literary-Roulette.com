@@ -241,6 +241,7 @@ def create_app(test_config=None):
         except (TypeError, ValueError):
             count = app.config["BATCH_SIZE"]
         count = max(1, min(count, app.config["MAX_BATCH"]))
+        ahead = bool(body.get("ahead"))                           # a quiet top-up of the pouch: nobody is waiting for these books yet
         seen_order = clean_tokens(body.get("seen"))               # this reader's own history, oldest first
         seen = set(seen_order)
         avoid = {b["id"] for t in clean_tokens(body.get("avoid"), 20) if (b := cat.book_by_token(t))}
@@ -249,7 +250,7 @@ def create_app(test_config=None):
             sync = rt.sync.status()
             return fail("catalogue_opening", "The librarian is opening the catalogue.", 503, retry_after=1,
                         progress={"message": sync.get("message") or "Opening the catalogue\u2026", "percent": sync.get("percent")})
-        out, pending, restarted, shed, why, repeats = [], [], False, 0, None, False
+        out, pending, restarted, shed, why, repeats, skipped = [], [], False, 0, None, False, 0
         metrics.incr("draws")
         if mode == "starter":                    # the catalogue could not be opened: a small bundled shelf, said out loud
             ids = rt.starters(language)
@@ -273,6 +274,10 @@ def create_app(test_config=None):
                         out.append(ticket)
                         metrics.incr("ready_hits")
                     continue
+                if ahead and (rt.worker.breaker_open() or rt.worker.estimated_wait() > rt.worker.settings.max_cold_wait / 2):
+                    rt.worker.queue_in_background(language, record)       # a top-up never crowds out a pick someone waits for, and never shows
+                    skipped += 1                                          # the ready shelf in its place: it is prepared quietly instead
+                    continue
                 admitted, reason = rt.worker.request_cold(language, record)
                 if admitted:
                     pending.append({"handle": cat.book_token(record["id"]), "draw_number": record["draw_number"], "total": total})
@@ -280,7 +285,7 @@ def create_app(test_config=None):
                 else:
                     shed, why = shed + 1, why or reason
                     rt.worker.queue_in_background(language, record)      # still prepare the original pick later: the library stays a fair sample
-            if len(out) + len(pending) < count:           # keep the reader's pouch stocked from the ready shelf
+            if len(out) + len(pending) < count and not skipped:           # keep the reader's pouch stocked from the ready shelf
                 taken = {t["book_token"] for t in out} | {p["handle"] for p in pending}
                 # Shared stock is never used up by reading it: each reader's own history only orders the choice. Repeats are
                 # allowed only in a real fallback (a fresh pick could not be prepared in time), and the reply says so.
@@ -302,7 +307,7 @@ def create_app(test_config=None):
             fallback["repeats"] = True                        # the reader has met every ready book: some are shown again, oldest first
         if restarted:
             metrics.incr("restarts")
-        if not out and not pending:
+        if not out and not pending and not skipped:
             if shed:                                          # genuine exhaustion: no fresh pick in time AND nothing ready to serve
                 metrics.incr("exhausted")
                 message = ("Project Gutenberg is resting and no prepared book is available yet. Your passage stays here; try again in a moment."
