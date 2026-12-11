@@ -15,7 +15,7 @@ from tests import test_core as core
 from tests.fixtures import fake_gutenberg
 
 LANGS = ("en", "fr", "zh")
-ZH = "灯塔果园大理石低语铜河流空心荆棘罗盘天鹅绒港口余烬炉渣草地石英锚丝带马鞍冬日台灯银钟花园窗信影".replace(" ", "")
+ZH = "的一是不了人我在有他这中大来上国个到说们为子和你地出道也时年得就那要下以生会自着去之过家学对可" * 2 + "灯塔果园大理石低语铜河流空心荆棘罗盘天鹅绒港口余烬炉渣草地石英锚丝带马鞍冬日台灯银钟花园窗信影"     # real Chinese is mostly common characters
 
 
 def zh_text(seed, paragraphs=45):

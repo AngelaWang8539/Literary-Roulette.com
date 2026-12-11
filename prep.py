@@ -112,6 +112,7 @@ class PrepWorker:
         self._stop = threading.Event()
         self._threads = []
         self._busy = 0
+        self._audit_pos = {}                       # where the shelf audit goes on next, per language
         self.completed = 0
 
     # ---- bookkeeping -------------------------------------------------------------------------
@@ -443,6 +444,9 @@ class PrepWorker:
                     text = self._fetch(book)
             self._set_stage(job, "cleaning", 68)
             content_hash = hashlib.sha256(text.encode("utf-8")).hexdigest()
+        problem = source.readable_problem(text, language)               # the last gate before readers: never publish a wrongly decoded text
+        if problem:
+            raise source.PermanentSourceError(f"the text was not published: it {problem}")
         self._set_stage(job, "indexing", 82)
         passages = segment.split(text, language)
         if not passages:
@@ -619,8 +623,30 @@ class PrepWorker:
                     queued += 1
         return queued
 
+    def audit_shelf(self, per_tick=10):
+        """A safety net for books published before the readability check existed, or by an older version: look at a few ready books per tick,
+        round and round, and retire (and mark failed) any whose text does not read properly."""
+        for language, cat in self.catalogues.items():
+            ids = sorted(self.shelf.external_ids(language))
+            if not ids:
+                continue
+            start = self._audit_pos.get(language, 0) % len(ids)
+            batch = [ids[(start + i) % len(ids)] for i in range(min(per_tick, len(ids)))]
+            self._audit_pos[language] = start + len(batch)
+            for book_id in batch:
+                count = self.shelf.passage_count(language, book_id)
+                sample = "\n".join(t for t in (self.shelf.read_passage(language, book_id, i) for i in sorted({0, count // 2, count - 1}) if 0 <= i < count) if t)
+                problem = source.readable_problem(sample, language)
+                if problem:
+                    log.warning("Retiring %s %s: its text %s", language, book_id, problem)
+                    self.shelf.retire(language, book_id)
+                    cat.unregister_external(book_id)
+                    if self.registry:
+                        self.registry.mark_text(book_id, "failed", error=f"text {problem}")
+
     def maintenance(self):
         """Only if the library has grown past its target (plus one wave): retire the OLDEST books, by age alone."""
+        self.audit_shelf()
         self.store.prune()
         for language, cat in self.catalogues.items():
             for victim in self.shelf.evict_cold(language, self.settings.library_target + self.settings.wave_size):
