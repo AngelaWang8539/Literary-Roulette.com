@@ -1,4 +1,4 @@
-# Serving Literary Roulette with Gunicorn
+# Serving Folio Wanderer with Gunicorn
 
 Gunicorn runs several copies (workers) of the web app so many readers are served at once. This guide is for ONE machine.
 

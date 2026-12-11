@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}Literary Roulette{% endblock %}</title>
+  <title>{% block title %}Folio Wanderer{% endblock %}</title>
   <meta name="description" content="Read a random passage first. Find out which book it came from when you choose to.">
 
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
@@ -11,13 +11,16 @@
   <link rel="preload" href="{{ url_for('static', filename='fonts/share/lora-latin-400-normal.woff2') }}" as="font" type="font/woff2" crossorigin media="(max-width: 700px)">
   <link rel="preload" href="{{ url_for('static', filename='fonts/share/poppins-latin-400-normal.woff2') }}" as="font" type="font/woff2" crossorigin media="(max-width: 700px)">
   <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="{{ url_for('static', filename='favicon.ico') }}" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='img/favicon-32.png') }}">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='img/apple-touch-icon.png') }}">
 </head>
 <body data-language="{{ language|default('en') }}">
   <a class="skip" href="#main">Skip to main content</a>
   <header class="site-header">
     <a class="brand" href="{{ url_for('index') }}">
-      <svg viewBox="0 0 32 32" width="34" height="34" aria-hidden="true" focusable="false"><path d="M16 8c-3-2.4-7-3-11-2v17c4-1 8-.4 11 2 3-2.4 7-3 11-2V6c-4-1-8-.4-11 2zM16 8v17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
-      <span>Literary Roulette</span>
+      <span class="brand-mark" aria-hidden="true"></span>
+      <span>Folio Wanderer</span>
     </a>
     <p class="tagline">A library of stories. One draw chooses the book; a passage reveals it.</p>
     <nav class="main-nav" aria-label="Main">

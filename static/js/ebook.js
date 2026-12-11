@@ -85,10 +85,10 @@ function htmlToText(html) {
 async function readEpub(buf) {
   const zip = readZipDirectory(buf);
   const text = async (name) => new TextDecoder().decode(await zipRead(buf, zip.get(name)));
-  if (zip.has("META-INF/rights.xml")) fail("drm", "This EPUB is protected by DRM. Literary Roulette cannot open protected books and does not try to remove DRM.");
+  if (zip.has("META-INF/rights.xml")) fail("drm", "This EPUB is protected by DRM. Folio Wanderer cannot open protected books and does not try to remove DRM.");
   if (zip.has("META-INF/encryption.xml")) {
     const algos = [...(await text("META-INF/encryption.xml")).matchAll(/Algorithm\s*=\s*["']([^"']+)["']/gi)].map((m) => m[1]);
-    if (algos.some((a) => !FONT_OBFUSCATION.includes(a))) fail("drm", "This EPUB is protected by DRM. Literary Roulette cannot open protected books and does not try to remove DRM.");
+    if (algos.some((a) => !FONT_OBFUSCATION.includes(a))) fail("drm", "This EPUB is protected by DRM. Folio Wanderer cannot open protected books and does not try to remove DRM.");
   }
   if (!zip.has("META-INF/container.xml")) fail("corrupted", "This does not look like a valid EPUB (no container file).");
   const opfPath = attr((await text("META-INF/container.xml")).match(/<rootfile\b[^>]*>/i)?.[0] ?? "", "full-path");

@@ -5,7 +5,7 @@ ALREADY had the Project Gutenberg header/footer, book title/author page and TOC
 removed. It does not download anything and does not call textproc.clean_book_text,
 which expects original Gutenberg-format input.
 
-Run from the Literary Roulette project root:
+Run from the Folio Wanderer project root:
     python3 tools/ingest_gutenberg.py
 
 Input:

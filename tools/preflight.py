@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only pre-upload / pre-launch check for the Literary Roulette web folder. Changes nothing, never pushes.
+"""Read-only pre-upload / pre-launch check for the Folio Wanderer web folder. Changes nothing, never pushes.
 
     python3 tools/preflight.py            # run from the project folder (or pass the folder as an argument)
 Exit code 1 if anything is a FAIL.
