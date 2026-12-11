@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6.1 - the page's own top-ups no longer trigger "the librarian is very busy"
+- After each passage the page quietly tops up its pouch with 3 more books. Those speculative picks counted as waiting work, so on a fresh server (empty shelf, Gutenberg's 2 s spacing)
+  one reader's top-ups pushed the queue past `LR_MAX_COLD_WAIT`; the next pick was then shed to the ready shelf and shown with the "very busy" note.
+- `/api/draw` now takes `ahead` for those top-ups. While the queue is longer than half of `max_cold_wait`, an `ahead` pick is only prepared quietly in the background (the library still grows)
+  and nothing is shown in its place. A pick someone is waiting for is unchanged: admitted, or honestly served from the ready shelf and said so.
+- Checked in a real browser on an empty server: the note appeared on 4 of 8 spins before, 0 of 8 after.
+
 ## 1.6 - Reveal is instant
 - Each ticket (draw, poll, another passage) carries the book's `card` (title, author, links, popularity), built by the same `book_card()` the reveal route uses.
   The page keeps it unseen in memory, so Reveal shows it at once with no request, then sends `book_revealed` to `/api/event` in the background (same analytics row and
