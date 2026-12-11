@@ -207,7 +207,7 @@ class Runtime:
         """A short status message for the UI; an empty string means all mirrors are healthy."""
         state = self.worker.source_state()
         if state == "down":
-            return "Project Gutenberg mirrors are resting. Literary Roulette is serving its ready library while they recover."
+            return "Project Gutenberg mirrors are resting. Folio Wanderer is serving its ready library while they recover."
         if state == "degraded":
             return "Some Project Gutenberg mirrors are resting; another mirror may still be available."
         return ""

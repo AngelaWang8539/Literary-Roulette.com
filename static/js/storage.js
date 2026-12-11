@@ -3,6 +3,8 @@
 const STORES = ["history", "saved", "uploads"];
 export const HISTORY_LIMIT = 70;   // history never piles up: the 70 most recent passages are kept (and the books among them are not drawn again)
 
+// "literary-roulette" is the site's former name. It stays: it is the key to every visitor's saved history in their browser (and the marker of exported files),
+// so renaming it would make all of that disappear. Only what readers SEE was renamed.
 const DB_NAME = "literary-roulette", SCHEMA_VERSION = 2;
 
 // Open the database and make sure EVERY store exists. An older copy of this origin's database may be missing a store
@@ -28,7 +30,7 @@ export function openDatabase(factory = globalThis.indexedDB, blockedMs = 4000) {
         if (version && req.error && req.error.name === "VersionError") { req.preventDefault?.(); return attempt(undefined); }   // the database is newer than we asked for: open it as it is
         reject(req.error || new Error("IndexedDB error"));
       };
-      req.onblocked = () => { blockedTimer = setTimeout(() => reject(new Error("Another Literary Roulette tab is holding the old database open. Close it and reload.")), blockedMs); };
+      req.onblocked = () => { blockedTimer = setTimeout(() => reject(new Error("Another Folio Wanderer tab is holding the old database open. Close it and reload.")), blockedMs); };
     };
     attempt(SCHEMA_VERSION);
   });
@@ -127,7 +129,7 @@ export function createLibrary(db, { now = () => Date.now(), uid = defaultId } = 
       return { app: "literary-roulette", version: 1, exportedAt: now(), history, saved };
     },
     async importData(data) {
-      if (!data || data.app !== "literary-roulette" || !Array.isArray(data.history) || !Array.isArray(data.saved || [])) throw new Error("This is not a Literary Roulette history file.");
+      if (!data || data.app !== "literary-roulette" || !Array.isArray(data.history) || !Array.isArray(data.saved || [])) throw new Error("This is not a Folio Wanderer history file.");
       const str = (v, max) => typeof v === "string" && v.length <= max;
       let history = 0, saved = 0;
       for (const e of data.history.slice(0, HISTORY_LIMIT)) {

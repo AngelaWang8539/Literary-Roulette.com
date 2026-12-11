@@ -2,7 +2,7 @@
 """Download Chinese Project Gutenberg plain text, convert Traditional -> Simplified,
 clean Gutenberg wrappers, and write roulette-ready UTF-8 files.
 
-Run from the Literary Roulette project root:
+Run from the Folio Wanderer project root:
     python3 tools/ingest_chinese.py
     python3 tools/ingest_chinese.py --only zh-b002 zh-b007
     python3 tools/ingest_chinese.py --refresh

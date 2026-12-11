@@ -220,7 +220,8 @@ html:lang(fr) .btn.is-slow .label::after { content: " (chargement)"; }
 body { background: #fff; }
 a { color: var(--ink); }
 .brand { color: var(--ink); text-transform: uppercase; letter-spacing: .015em; font-weight: 700; font-size: clamp(1.7rem, 4.2vw, 2.5rem); line-height: 1.05; }
-.brand svg { display: none; }
+.brand-mark { display: inline-block; flex: none; width: 2.7rem; height: 2.7rem; background: currentColor;   /* the logo is a mask: it takes the text colour, so it works on light and dark bars */
+  -webkit-mask: url("img/folio-wanderer-mark.png") center / contain no-repeat; mask: url("img/folio-wanderer-mark.png") center / contain no-repeat; }
 .tagline { font-family: var(--sans); font-style: normal; color: var(--muted); border-left: 0; padding-left: 0; font-size: .98rem; }
 .ocean-line { margin: 0 0 .35rem; font-family: var(--serif); font-style: italic; font-size: 1.05rem; color: var(--ink); max-width: 62ch; }
 .intro { margin-top: 0; }

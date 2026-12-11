@@ -34,7 +34,7 @@ author TXT --> intake checks --> private store + PENDING row --> (review) approv
 * **Top 100** (Gutenberg's own list, last 30 days) is a trend signal: top 10 = jackpot, rest = lucky.
 * **Gutendex `download_count`** is stored per book with the date it was observed. A lone count is shown only as a labelled fact. A **percentile** (top 1% / 10% / bottom 10%) exists only when *every* eligible book of that language has a fresh observation (a value or an explicit "not found"): run `LR_GUTENDEX_CENSUS=fr,zh` (minutes) or `1` (all languages; English takes hours) until the Registry Center shows the language as complete. Until then every French / Chinese book honestly shows "off the beaten shelf": Gutenberg's top-100 list is global and almost entirely English, so no French or Chinese title is on it.
 * Unknown stays unknown (`NULL`): never zero, never "least popular". Not being in the top 100 only ever says "not in the top 100".
-* Not built yet: Literary Roulette's own reader-interest metrics (the tables already take `provider = 'literary_roulette'`).
+* Not built yet: Folio Wanderer's own reader-interest metrics (the tables already take `provider = 'literary_roulette'`).
 
 ## Author TXT: the order of things
 

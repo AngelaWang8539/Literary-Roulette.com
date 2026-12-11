@@ -43,7 +43,7 @@ const ready = (async () => {
     await adapter.getAll("history");
     lib = createLibrary(adapter);
   } catch (err) {
-    console.warn("Literary Roulette: local storage is unavailable:", err);
+    console.warn("Folio Wanderer: local storage is unavailable:", err);
     lib = createLibrary(memoryAdapter());
     const reason = $("storage-reason");
     if (reason) reason.textContent = " (" + ((err && (err.name || err.message)) || "unknown reason") + ")";
@@ -112,7 +112,7 @@ async function act(name, mode, message, task, onOk) {
     return;
   }
   op.done();
-  try { onOk(data); } catch (err) { console.error("Literary Roulette:", err); setStatus("Something went wrong while showing that. Please try again.", "error"); }
+  try { onOk(data); } catch (err) { console.error("Folio Wanderer:", err); setStatus("Something went wrong while showing that. Please try again.", "error"); }
 }
 
 // The wait that ends in a real surprise: a uniform random pick from the whole catalogue. Stage names, the draw
@@ -304,7 +304,7 @@ $("btn-share")?.addEventListener("click", async () => {
       badge: badgeText(pop) ? { label: badgeText(pop).long, tier: pop.tier } : null,
       meta: [S.book.publication, genres].filter(Boolean), source: S.book.source && S.book.source.location,
       pill: S.book.is_demo ? "Sample card" : "" });
-         const how = await shareOrDownload(blob, { title: S.book.title, text: `${S.book.title} \u2014 found on Literary Roulette`, url: shareLink(ui.text.textContent) });
+         const how = await shareOrDownload(blob, { title: S.book.title, text: `${S.book.title} \u2014 found on Folio Wanderer`, url: shareLink(ui.text.textContent) });
     if (how !== "cancelled") logEvent("share_created");
         note.textContent = describeShare(how);
     note.hidden = !note.textContent;
@@ -466,7 +466,7 @@ $("h-export").addEventListener("click", async () => {
   await ready;
   const data = await lib.exportData();
   const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: "application/json" }));
-  const link = Object.assign(document.createElement("a"), { href: url, download: `literary-roulette-history-${new Date().toISOString().slice(0, 10)}.json` });
+  const link = Object.assign(document.createElement("a"), { href: url, download: `folio-wanderer-history-${new Date().toISOString().slice(0, 10)}.json` });
   document.body.appendChild(link); link.click(); link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
   setStatus("History exported. Keep the file somewhere safe: it is how you bring this history back on this or another device.");

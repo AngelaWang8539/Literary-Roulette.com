@@ -40,7 +40,7 @@ export function excerpt(text, max = EXCERPT_CHARS) {
 export function homeLink(doc = globalThis.document) {
   try { return doc.defaultView.location.origin + "/"; } catch { return ""; }
 }
-/** What is printed on the card: host and path only ("literary-roulette.com"). */
+/** What is printed on the card: host and path only ("example.com"). */
 export function linkLabel(url) {
   try { const u = new URL(url); return (u.host + u.pathname).replace(/\/$/, ""); } catch { return ""; }
 }
@@ -132,7 +132,7 @@ export function drawCard(ctx, data, format = "landscape") {
   ctx.textBaseline = "middle"; ctx.textAlign = "left";
   ctx.fillStyle = C.bg; ctx.fillRect(0, 0, L.W, L.H);
 
-  ctx.fillStyle = C.navy; setFont(600, L.head.size, SANS); ctx.fillText("Literary Roulette", L.head.x, L.head.y);
+  ctx.fillStyle = C.navy; setFont(600, L.head.size, SANS); ctx.fillText("Folio Wanderer", L.head.x, L.head.y);
   if (data.pill) {
     setFont(500, L.pill.size, SANS);
     const pw = measure(data.pill) + 36, px = L.pill.right - pw;
@@ -231,10 +231,10 @@ export function describeShare(how) {
  *  Computers: one clipboard copy (picture + clickable version + link text), so pasting never gives two pictures.
  *  Otherwise: the picture is downloaded and the link copied. Pass { prefer: "share" } to force the share sheet.
  *  Returns "shared" | "copied" | "downloaded" | "cancelled". */
-export async function shareOrDownload(blob, { title, text, url, prefer, filename = "literary-roulette-discovery.png" } = {}, nav = navigator, doc = document) {
+export async function shareOrDownload(blob, { title, text, url, prefer, filename = "folio-wanderer-discovery.png" } = {}, nav = navigator, doc = document) {
   const link = trackedLink(url || homeLink(doc));
   const message = [text || title, link].filter(Boolean).join("\n");          // the link lives inside the text: one field, so nothing is shown twice
-  if (prefer !== "share" && !isTouchDevice(nav, doc) && await copyPicture(blob, link, message, title || "Literary Roulette", nav)) return "copied";
+  if (prefer !== "share" && !isTouchDevice(nav, doc) && await copyPicture(blob, link, message, title || "Folio Wanderer", nav)) return "copied";
   let file = null;
   try { file = new File([blob], filename, { type: "image/png" }); } catch { /* very old browser: download below */ }
   if (file && nav.share && nav.canShare && nav.canShare({ files: [file] })) {

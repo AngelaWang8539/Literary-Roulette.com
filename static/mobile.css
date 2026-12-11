@@ -1,4 +1,4 @@
-/* Literary Roulette: phone layer. Loaded only on screens up to 700px wide (see the media attribute in base.html),
+/* Folio Wanderer: phone layer. Loaded only on screens up to 700px wide (see the media attribute in base.html),
    so the computer look in style.css is never affected. To restyle the phone, change the tokens below. */
 @font-face { font-family: "LR Lora"; font-weight: 400; font-style: normal; font-display: swap; src: url("fonts/share/lora-latin-400-normal.woff2") format("woff2"); }
 @font-face { font-family: "LR Lora"; font-weight: 700; font-style: normal; font-display: swap; src: url("fonts/share/lora-latin-700-normal.woff2") format("woff2"); }
@@ -21,7 +21,7 @@
   /* header: dark bar, then a rounded light sheet that holds the language pill and My History */
   .site-header { max-width: none; margin: 0; padding: .55rem var(--edge) 0; gap: 0 .5rem; background: var(--dark); color: #fff; }
   .brand { color: #fff; text-transform: none; letter-spacing: 0; font: 700 1.2rem/1.1 var(--serif); }
-  .brand svg { display: inline; width: 26px; height: 26px; }
+  .brand-mark { width: 32px; height: 32px; }
   .menu-toggle { width: 40px; height: 40px; }
   .menu-toggle { color: #fff; border: 0; background: transparent; }
   .site-header :focus-visible { outline-color: #fff; }

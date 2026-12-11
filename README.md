@@ -1,4 +1,4 @@
-# Literary Roulette - web 0.9 (the random ocean + Book Registry)
+# Folio Wanderer - web 0.9 (the random ocean + Book Registry)
 
 Read a random passage with no title attached. Keep reading, reveal the book, or spin to a different one.
 Every spin is a uniform random draw from **every** English, French and Chinese text edition in Project Gutenberg's catalogue

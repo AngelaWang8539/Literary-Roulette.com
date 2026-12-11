@@ -1,4 +1,4 @@
-/* Literary Roulette: interface translation (English / 简体中文 / Français).
+/* Folio Wanderer: interface translation (English / 简体中文 / Français).
  *
  * How it works: this file watches the page. Whenever visible English text matches an
  * entry in ENTRIES below, it is swapped for the chosen language. Templates and app.js
@@ -203,9 +203,9 @@
     // The next three are fragments of one sentence, split by the <code> tags in the template.
     ["Supported: plain text (", "支持：纯文本（", "Formats acceptés : texte brut ("],
     [") and", "）和", ") et"],
-    ["files up to 15 MB. Books protected by DRM cannot be opened, and Literary Roulette does not try to remove DRM. Only upload books you are entitled to use.",
-      "文件，大小不超过 15 MB。受 DRM 保护的书无法打开，Literary Roulette 也不会尝试破除 DRM。请只上传你有权使用的书。",
-      "jusqu’à 15 Mo. Les livres protégés par DRM ne peuvent pas être ouverts, et Literary Roulette n’essaie pas de supprimer les DRM. Ne téléversez que des livres que vous avez le droit d’utiliser."],
+    ["files up to 15 MB. Books protected by DRM cannot be opened, and Folio Wanderer does not try to remove DRM. Only upload books you are entitled to use.",
+      "文件，大小不超过 15 MB。受 DRM 保护的书无法打开，Folio Wanderer 也不会尝试破除 DRM。请只上传你有权使用的书。",
+      "jusqu’à 15 Mo. Les livres protégés par DRM ne peuvent pas être ouverts, et Folio Wanderer n’essaie pas de supprimer les DRM. Ne téléversez que des livres que vous avez le droit d’utiliser."],
     ["Choose a .txt or .epub file", "选择一个 .txt 或 .epub 文件", "Choisissez un fichier .txt ou .epub"],
     ["Spin passages from", "抽取段落的来源", "Tirer des passages depuis"],
     ["The public catalogue", "公共书库", "Le catalogue public"],
