@@ -314,6 +314,20 @@ def clean_gutenberg_text(raw):
     return re.sub(r"\n{4,}", "\n\n\n", text).strip()
 
 
+# The most frequent Chinese characters, simplified and traditional forms. Real Chinese text is 40-70% these (classical, novels, modern prose alike); a file read
+# with the wrong legacy encoding (Big5 as GBK or the reverse) scores 0-8%, because the garbage is spread over thousands of rare characters.
+COMMON_HANZI = frozenset("一万三上下不与世业东两並个中为主么之九也书了事二于五些产人什从他代以们件会但位住体何作你使來便信個們做儿先兒入內全兩公关其内再军几出分刚別别到前剛力加动動化北十华却卻原去又友反发口只叫可合同名后向听员命和員問四回因国國在地场報場声处外多大天太头女她好如子学學安定实家實对将將對小少就山工己已市师带師帶常平年并幾应开张張当很後得從心性总情想意感應成我所手才打把报提放政教数數文新方於无日时明是時更書最會月有期本机来東样業樣機次正此死比民气氣水沒没法活海点為無然爲现現理生產用由电當發白的目相看真眼着知神种種立笑第等系給經總经给美老者而聲聽能自與華萬著處虽行表被裏裡西要見见話說话说走起路身車軍车过还这进這通進過道還那部都里重金長长門開間關门问间难雖難電面頭馬马體高麼點")
+MIN_HANZI_SHARE = 0.15
+
+
+def hanzi_plausibility(text):
+    """Share of the Chinese characters in `text` that are very common ones; None when there are too few to judge."""
+    han = [ch for ch in text[:20000] if "\u3400" <= ch <= "\u9fff"]
+    if len(han) < 40:
+        return None
+    return sum(ch in COMMON_HANZI for ch in han) / len(han)
+
+
 def decode_bytes(raw, language=None):
     # Strict UTF-8 always takes priority.
     for encoding in ("utf-8-sig", "utf-8"):
@@ -322,28 +336,58 @@ def decode_bytes(raw, language=None):
         except UnicodeDecodeError:
             continue
 
-    # Legacy Chinese files need encoding detection: Big5 and GB18030
-    # can sometimes both accept the same byte sequence.
     if language == "zh":
+        # Big5 and GB18030 both accept almost any bytes, so "decodes without an error" proves nothing: reading a Big5 file as GBK (or the
+        # reverse) gives clean-looking garbage. Decode with every plausible encoding and keep the one whose text reads as Chinese.
+        guess = None
         try:
             from charset_normalizer import from_bytes
-            candidate = from_bytes(raw).best()
+            best = from_bytes(raw).best()
+            guess = best.encoding if best else None
         except Exception:
-            candidate = None
-
-        if (candidate and candidate.encoding
-                and candidate.language == "Chinese"
-                and candidate.percent_chaos <= 10):
-            return str(candidate)
-
-    # Retain the previous fallback for other languages or uncertain results.
-    for encoding in ("big5", "gb18030"):
-        try:
-            return raw.decode(encoding)
-        except UnicodeDecodeError:
-            continue
+            pass
+        candidates = [guess, "gb18030", "big5hkscs"] + (["utf-16"] if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else [])
+        best_text, best_score = None, -1.0
+        for encoding in dict.fromkeys(c for c in candidates if c):
+            try:
+                text = raw.decode(encoding)
+            except (UnicodeDecodeError, LookupError):
+                continue
+            score = hanzi_plausibility(text)
+            score = 0.0 if score is None else score
+            if score > best_score:
+                best_text, best_score = text, score
+        if best_text is not None:
+            return best_text
+    else:
+        # Older Western books are Latin-1 / Windows-1252. (Trying Big5 here would turn every accented letter into a Chinese character.)
+        for encoding in ("cp1252", "latin-1"):
+            try:
+                return raw.decode(encoding)
+            except UnicodeDecodeError:
+                continue
 
     return raw.decode("utf-8", errors="replace")
+
+
+_MOJIBAKE = re.compile("\u00c3[\u0080-\u00bf]|\u00e2\u20ac|\u00c2[\u00a0-\u00bf]")      # "Ã©", "â€™", "Â ": UTF-8 that was read as Latin-1
+
+
+def readable_problem(text, language):
+    """Why this text must NOT be published, or None. Cheap checks that stop a wrongly decoded file before any reader sees it."""
+    sample = text[:20000]
+    if sample.count("\ufffd") > max(3, len(sample) * 0.002):
+        return "contains many broken characters"
+    if language == "zh":
+        share = hanzi_plausibility(sample)
+        if share is not None and share < MIN_HANZI_SHARE:
+            return "does not read as Chinese (the file was probably decoded with the wrong text encoding)"
+        return None
+    if len(re.findall("[\u3400-\u9fff]", sample)) > len(sample) * 0.01:
+        return "contains Chinese characters that do not belong in this language (the wrong text encoding)"
+    if len(_MOJIBAKE.findall(sample)) > max(3, len(sample) * 0.001):
+        return "shows the marks of a text read with the wrong encoding"
+    return None
 
 
 def clean_for_language(text, language):
