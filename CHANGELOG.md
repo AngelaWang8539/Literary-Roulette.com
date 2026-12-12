@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.7 - mirrors first, the main site last
+- **A mismatch fixed:** every book carried the addresses of `dev.gutenberg.org` / `www.gutenberg.org`, and the fetch tried those FIRST, although the docs (and `tools/preflight.py`) said the worker never uses www.
+  Downloads now start at the verified mirrors; the main site is a last resort only with `LR_ALLOW_WWW=1`.
+- `source.MIRRORS`: the HTTPS entries of Gutenberg's mirror list (San Diego; Norfolk, Virginia x2), each with its file layout (`epub` / `tree`), single-digit books under `0/`. Mirrors listed only over plain HTTP are left out;
+  `LR_MIRROR_BASES` can add more (`epub:` prefix for the generated layout).
+- Faster and more resilient: the fastest healthy mirror first (speed learned per host), a failing host skipped for the rest of a book, a 120 s budget per book, and the mirror-down state now covers every verified host.
+- `tools/check_mirrors.py` tests each mirror address live from the machine you run it on. Tests: `tests/test_mirrors.py`.
+
 ## 1.6 - Reveal is instant
 - Each ticket (draw, poll, another passage) carries the book's `card` (title, author, links, popularity), built by the same `book_card()` the reveal route uses.
   The page keeps it unseen in memory, so Reveal shows it at once with no request, then sends `book_revealed` to `/api/event` in the background (same analytics row and

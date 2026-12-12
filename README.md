@@ -67,8 +67,8 @@ python tools/sync_catalogue.py --export-seed     # creates data/universe_seed.sq
 | `LR_WAVE_SIZE` | `30` | Random books chosen per language in one preparation wave (replaces `LR_FIRST_WAVE` / `LR_MAX_WAVE`). A wave starts while the ready library plus what is on its way is below `LR_LIBRARY_TARGET`, and never on top of an unfinished one. |
 | `LR_BACKGROUND_CAP` | `120` | Hard bound on waiting library-growing jobs, shared by every process. |
 | `LR_SOURCE_CONCURRENCY` / `LR_SOURCE_MIN_INTERVAL` | `2` / `2.0` | Simultaneous downloads / seconds between downloads (Gutenberg courtesy). |
-| `LR_MIRROR_BASES` | unset | Comma-separated extra HTTPS mirror base URLs; insecure HTTP bases are ignored. |
-| `LR_ALLOW_WWW` | `0` | Add `www.gutenberg.org` as the final fallback mirror when set to `1`. |
+| `LR_MIRROR_BASES` | unset | Comma-separated extra HTTPS mirror base URLs, tried after Gutenberg's own verified mirrors (see `MIRRORS` in `source.py`); a plain base is a digit-tree mirror, `epub:https://...` is the generated layout; insecure HTTP bases are ignored. |
+| `LR_ALLOW_WWW` | `0` | Layer 3: when `1`, Gutenberg's main site (the catalogue's addresses, then `www.gutenberg.org`) is tried only after every verified mirror failed. Off by default: Gutenberg asks automated downloads to use its mirrors. |
 | `LR_EMBEDDED_WORKER` | `1` | `1`: this process also keeps the catalogue fresh and grows the library. `0`: run `python worker.py` for that. |
 | `LR_OFFLINE_STARTER` | `0` | `1`: always use the small bundled starter shelf (no catalogue). |
 | `LR_SECRET_KEY` | auto | **Set it in production.** Readers' History keeps opaque book keys signed with it; if it changes (a redeploy on a disk that is not kept creates a new one) the keys stop matching and "do not repeat" forgets old books. |

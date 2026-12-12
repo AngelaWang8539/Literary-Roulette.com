@@ -917,21 +917,21 @@ class SourceEncodingTests(unittest.TestCase):
 class SourceFallbackTests(unittest.TestCase):
     def test_each_known_address_is_tried_and_only_all_missing_gives_up_for_good(self):
         text = fake_gutenberg(paragraphs=60); tried = []
-        book = {"language": "en", "gutenberg_id": 7, "text_urls": ["https://dev.gutenberg.org/a.txt", "https://www.gutenberg.org/b.txt"]}
+        book = {"language": "en", "gutenberg_id": 7}
         def dl(url, gid, **kw):
             tried.append(url)
-            if "dev." in url:
+            if "pglaf" in url:
                 raise source.PermanentSourceError("HTTP 404")
             return text.encode("utf-8")
-        self.assertGreater(len(source.fetch_clean_text(book, downloader=dl)), 500); self.assertEqual(len(tried), 2)
+        self.assertGreater(len(source.fetch_clean_text(book, downloader=dl)), 500); self.assertEqual(len(tried), 2)      # first mirror: missing, second: served
         def none(url, gid, **kw): raise source.PermanentSourceError("HTTP 404")
         with self.assertRaises(source.PermanentSourceError): source.fetch_clean_text(book, downloader=none)
         def busy(url, gid, **kw): raise source.TransientSourceError("HTTP 503")
         with self.assertRaises(source.TransientSourceError): source.fetch_clean_text(book, downloader=busy)
         calls = []
-        def slow_then_fine(url, gid, **kw):                               # the first address is silent/slow: fail over at once
+        def slow_then_fine(url, gid, **kw):                               # the first mirror is silent/slow: fail over at once
             calls.append(url)
-            if "dev." in url: raise source.TransientSourceError("timed out")
+            if "pglaf" in url: raise source.TransientSourceError("timed out")
             return text.encode("utf-8")
         self.assertGreater(len(source.fetch_clean_text(book, downloader=slow_then_fine)), 500); self.assertEqual(len(calls), 2)
 

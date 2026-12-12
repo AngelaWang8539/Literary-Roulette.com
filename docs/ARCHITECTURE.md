@@ -40,3 +40,10 @@ See docs/REGISTRY.md for the Registry, rights gate, popularity rules and author 
 Cold-pick preparation runs in the web process (lock files dedupe with a separate worker.py). Many web machines would need a shared
 queue (Redis/RQ), object storage + CDN for the library and a managed database; the module boundaries are drawn for that swap.
 Load-test at 10 / 100 / 10,000 simultaneous readers before claiming more.
+
+## Where book text comes from (source.py)
+1. **The prepared library** (`shelf.py`): a prepared book is served without contacting anyone.
+2. **The verified mirror network**: the HTTPS entries of Gutenberg's own list (`MIRRORS`), each with the file layout it serves (`epub`: one UTF-8 file per book, `tree`: the digit tree). The fastest
+   healthy mirror goes first (speed is learned from real downloads, `SourceHealth.note_speed`); a host that fails is skipped for the rest of that book and rested after repeated failures; a book
+   is called missing only after every mirror answered "not here". `python3 tools/check_mirrors.py` tests them all from the machine you run it on.
+3. **Gutenberg's main site**: only if `LR_ALLOW_WWW=1`, and only after every mirror failed.

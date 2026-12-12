@@ -1,7 +1,10 @@
 """Safe Project Gutenberg text fetching and source-health management.
 
-All downloads run in background workers. The source module tries trusted mirrors,
-keeps redirects on trusted hosts, caps response size, and remembers unhealthy hosts.
+Three layers (readers only ever see the first; the others work in background workers):
+  1. the prepared library (shelf.py): every book already prepared is served without contacting anyone;
+  2. the verified mirror network: Gutenberg's own HTTPS mirrors, fastest healthy one first, a failing one is rested;
+  3. Gutenberg's main site: only as an explicitly configured last resort (LR_ALLOW_WWW=1), never the first choice.
+Redirects stay on trusted hosts, responses are size-capped, and unhealthy hosts are remembered.
 """
 import json
 import os
@@ -12,6 +15,7 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+from typing import NamedTuple
 from urllib.parse import urljoin, urlparse
 
 import fetchguard
@@ -26,13 +30,24 @@ CONNECT_TIMEOUT = 8
 TOTAL_DEADLINE = 45
 MAX_BYTES = 60_000_000
 MAX_TEXT_BYTES = MAX_BYTES  # backwards-compatible name
+FETCH_BUDGET = 120  # seconds: after this, a book stops trying further mirrors and is retried later
 USER_AGENT = fetchguard.user_agent()
 
-DEFAULT_MIRRORS = (
-    "https://gutenberg.pglaf.org",
-    "https://aleph.gutenberg.org",
+class Mirror(NamedTuple):
+    base: str
+    layout: str      # "epub": <base>/<N>/pg<N>.txt   |   "tree": <base>/1/2/3/4/<N>/<N>-0.txt
+    place: str
+
+
+# Layer 2. The HTTPS entries of Project Gutenberg's own mirror list (https://www.gutenberg.org/MIRRORS.ALL), the only list we trust: Gutenberg asks
+# automated downloads to use its mirrors, not its main site. "epub" is the generated collection (one UTF-8 file per book, one request), "tree" the
+# main collection (digit tree; older books are <N>.txt or <N>-8.txt). Mirrors Gutenberg lists only over plain HTTP are left out on purpose.
+MIRRORS = (
+    Mirror("https://gutenberg.pglaf.org/cache/epub", "epub", "San Diego, US"),
+    Mirror("https://mirror.cs.odu.edu/gutenberg-epub", "epub", "Virginia, US"),
+    Mirror("https://mirror.cs.odu.edu/gutenberg", "tree", "Virginia, US"),
 )
-OFFICIAL_HOSTS = {
+OFFICIAL_HOSTS = {          # trusted for redirects and catalogue addresses (Gutenberg's own names); NOT where downloads start
     "gutenberg.pglaf.org",
     "aleph.gutenberg.org",
     "gutenberg.org",
@@ -74,20 +89,30 @@ class SourceResting(TransientSourceError):
                          retry_after=self.wait)
 
 
-def _custom_bases():
-    bases = []
+def _custom_mirrors():
+    """Extra HTTPS mirrors from LR_MIRROR_BASES (comma separated). A plain base is a digit-tree mirror; prefix `epub:` for the generated layout."""
+    mirrors = []
     for raw in (os.environ.get("LR_MIRROR_BASES") or "").split(","):
-        value = raw.strip().rstrip("/")
-        if not value:
-            continue
+        value, layout = raw.strip().rstrip("/"), "tree"
+        if value.startswith("epub:"):
+            value, layout = value[5:], "epub"
         try:
             p = urlparse(value)
             if p.scheme != "https" or not p.hostname or p.username or p.password or p.query or p.fragment or p.port not in (None, 443):
                 continue
-            bases.append(value)
         except (TypeError, ValueError):
             continue
-    return tuple(dict.fromkeys(bases))
+        mirrors.append(Mirror(value, layout, "added by LR_MIRROR_BASES"))
+    return tuple(dict.fromkeys(mirrors))
+
+
+def verified_mirrors():
+    """The mirror network in the order to try it: Gutenberg's own HTTPS mirrors, then any you added."""
+    return tuple(dict.fromkeys(MIRRORS + _custom_mirrors()))
+
+
+def main_site_allowed():
+    return (os.environ.get("LR_ALLOW_WWW") or "").strip().lower() in {"1", "true", "yes", "on"}
 
 
 def _base_matches(value, base):
@@ -105,7 +130,7 @@ def _base_matches(value, base):
 
 
 def trusted_url(value):
-    """Accept HTTPS URLs on the official mirrors or under an explicitly configured HTTPS mirror base."""
+    """Accept HTTPS URLs on Gutenberg's own hosts or under a verified (or explicitly added) HTTPS mirror base."""
     try:
         p = urlparse(value)
         host = (p.hostname or "").lower()
@@ -113,7 +138,7 @@ def trusted_url(value):
             return False
         if host in OFFICIAL_HOSTS or host.endswith(".gutenberg.org"):
             return True
-        return any(_base_matches(value, base) for base in _custom_bases())
+        return any(_base_matches(value, m.base) for m in verified_mirrors())
     except (TypeError, ValueError):
         return False
 
@@ -126,34 +151,31 @@ def _host(value):
 
 
 def source_hosts():
-    hosts = [_host(x) for x in DEFAULT_MIRRORS]
-    hosts.extend(_host(base) for base in _custom_bases())
-    if (os.environ.get("LR_ALLOW_WWW") or "").strip().lower() in {"1", "true", "yes", "on"}:
+    hosts = [_host(m.base) for m in verified_mirrors()]
+    if main_site_allowed():
         hosts.append("www.gutenberg.org")
     return tuple(dict.fromkeys(h for h in hosts if h))
 
 
-def mirror_urls(gid):
-    """Return the preferred mirror chain; www is opt-in and always last."""
+def _book_urls(mirror, number):
+    if mirror.layout == "epub":
+        return [f"{mirror.base}/{number}/pg{number}.txt"]
+    tree = "/".join(str(number)[:-1]) or "0"                  # 12345 -> 1/2/3/4 ; the single-digit books live under 0/
+    return [f"{mirror.base}/{tree}/{number}/{number}{suffix}.txt" for suffix in ("-0", "", "-8")]
+
+
+def mirror_urls(gid, supplied=()):
+    """Every address to try for one book, in order: the verified mirrors (layer 2); then, only if LR_ALLOW_WWW=1, Gutenberg's own site
+    (layer 3: the addresses the catalogue gave us, then the standard one)."""
     try:
         number = int(gid)
     except (TypeError, ValueError):
         raise ValueError("Gutenberg id must be a positive integer")
     if number <= 0:
         raise ValueError("Gutenberg id must be a positive integer")
-    gid_text = str(number)
-    urls = [f"{base}/cache/epub/{number}/pg{number}.txt" for base in DEFAULT_MIRRORS]
-
-    # Additional HTTPS mirrors use Gutenberg's classic digit-tree layout.
-    directory = "/".join(gid_text[:-1])
-    relative_dir = f"{directory + '/' if directory else ''}{gid_text}/"
-    for base in _custom_bases():
-        root = base.rstrip("/") + "/"
-        urls.append(urljoin(root, relative_dir + f"{gid_text}-0.txt"))
-        urls.append(urljoin(root, relative_dir + f"{gid_text}.txt"))
-
-    allow_www = (os.environ.get("LR_ALLOW_WWW") or "").strip().lower() in {"1", "true", "yes", "on"}
-    if allow_www:
+    urls = [url for mirror in verified_mirrors() for url in _book_urls(mirror, number)]
+    if main_site_allowed():
+        urls += [u for u in supplied if isinstance(u, str) and trusted_url(u)]
         urls.append(f"https://www.gutenberg.org/cache/epub/{number}/pg{number}.txt")
     return list(dict.fromkeys(urls))
 
@@ -187,6 +209,7 @@ class SourceHealth:
         self._rng = rng or random.Random()
         self._lock = threading.RLock()
         self._records = {}
+        self._rates = {}            # smoothed bytes/second per host, learned from real downloads (not saved: it is relearned in a few books)
         self._load()
 
     def _load(self):
@@ -255,6 +278,18 @@ class SourceHealth:
         with self._lock:
             self._records.pop(str(host or "").lower(), None)
             self._save()
+
+    def note_speed(self, host, nbytes, seconds):
+        """Remember how fast this mirror really is for us, so the next downloads start with the fastest healthy one."""
+        if nbytes > 0 and seconds > 0:
+            with self._lock:
+                old, rate = self._rates.get(str(host).lower()), nbytes / seconds
+                self._rates[str(host).lower()] = rate if old is None else 0.7 * old + 0.3 * rate
+
+    def fastest_first(self, urls):
+        """Mirrors not measured yet come first (so each is measured once), then the fastest; the order inside one host is kept."""
+        with self._lock:
+            return sorted(urls, key=lambda u: -self._rates.get(_host(u), float("inf")))
 
     def reserve(self, host):
         host = str(host or "").lower()
@@ -451,32 +486,35 @@ def download(url, gid, *, timeout=CONNECT_TIMEOUT, deadline=TOTAL_DEADLINE, open
 
 
 def fetch_clean_text(book, *, downloader=download, progress=None, health=None):
-    """Try official mirrors and configured extras; only mark missing after every mirror was actually checked."""
+    """Layer 2 then (only if configured) layer 3: the fastest healthy verified mirror first; a failing host is skipped for the rest of this book and
+    rested; only after every mirror was actually checked is the book called missing."""
     language, gid = book["language"], int(book["gutenberg_id"])
     supplied = book.get("text_urls") or ([book.get("text_url")] if book.get("text_url") else [])
-    urls = []
-    for url in supplied:
-        if isinstance(url, str) and trusted_url(url) and url not in urls:
-            urls.append(url)
+    urls = mirror_urls(gid, supplied)
+    if health is not None:
+        urls = health.fastest_first(urls)
 
-    # Try known book-specific addresses first, then the standard mirror chain.
-    for url in mirror_urls(gid):
-        if url not in urls:
-            urls.append(url)
-
-    raw, errors, skipped = None, [], False
+    raw, errors, skipped, down, started = None, [], False, set(), time.monotonic()
     for url in urls:
         host = _host(url)
+        if host in down:                                   # this host just failed for this book: its other addresses would only wait too
+            continue
+        if errors and time.monotonic() - started > FETCH_BUDGET:
+            break                                          # never hold a worker for minutes: the book is retried later
         if health is not None and not health.reserve(host):
             skipped = True
             continue
+        began = time.monotonic()
         try:
             raw = downloader(url, gid, progress=progress) if progress else downloader(url, gid)
             if health is not None:
                 health.ok(host)
+                health.note_speed(host, len(raw), time.monotonic() - began)
             break
         except SourceError as exc:
             errors.append(exc)
+            if isinstance(exc, TransientSourceError):
+                down.add(host)
             if health is not None:
                 if isinstance(exc, BlockedSourceError):
                     health.fail(host, blocked=True, immediate=(exc.code == 429), retry_after=exc.retry_after)
