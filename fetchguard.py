@@ -20,7 +20,7 @@ import urllib.error
 import urllib.request
 from urllib.parse import urlparse
 
-VERSION = "0.9"
+VERSION = "1.8"
 GUTENBERG_HOSTS = ("gutenberg.org", "www.gutenberg.org", "dev.gutenberg.org")
 GUTENDEX_HOSTS = ("gutendex.com",)
 TRANSIENT_STATUS = (408, 425, 429, 500, 502, 503, 504)

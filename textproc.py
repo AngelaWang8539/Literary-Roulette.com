@@ -21,17 +21,6 @@ def word_count(text):
 
 
 # ---- Gutenberg wrapper ---------------------------------------------------
-def header_fields(raw):
-    m = START_RE.search(raw)
-    head = raw[: m.start()] if m else raw[:6000]
-    fields = {}
-    for key in ("Title", "Author", "Language", "Release date", "Translator"):
-        found = re.search(rf"^{key}:\s*(.+)$", head, re.I | re.M)
-        if found:
-            fields[key.lower().replace(" ", "_")] = found.group(1).strip()
-    return fields
-
-
 def strip_boilerplate(raw):
     """Text between the START and END markers, or None if either marker is missing."""
     raw = raw.replace("\r\n", "\n").replace("\r", "\n").lstrip("\ufeff")

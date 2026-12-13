@@ -20,7 +20,6 @@ from urllib.parse import urljoin, urlparse
 
 import fetchguard
 import textproc
-from fetchguard import RateGate, SharedRateGate  # re-exported for existing callers
 
 START_RE = re.compile(r"\*{3,}\s*START OF (?:THE|THIS) PROJECT GUTENBERG EBOOK[^\n]*\*{3,}", re.I)
 END_RE = re.compile(r"\*{3,}\s*END OF (?:THE|THIS) PROJECT GUTENBERG EBOOK", re.I)
@@ -29,7 +28,6 @@ DEFAULT_MIN_CHARS = 500
 CONNECT_TIMEOUT = 8
 TOTAL_DEADLINE = 45
 MAX_BYTES = 60_000_000
-MAX_TEXT_BYTES = MAX_BYTES  # backwards-compatible name
 FETCH_BUDGET = 120  # seconds: after this, a book stops trying further mirrors and is retried later
 USER_AGENT = fetchguard.user_agent()
 
@@ -178,13 +176,6 @@ def mirror_urls(gid, supplied=()):
         urls += [u for u in supplied if isinstance(u, str) and trusted_url(u)]
         urls.append(f"https://www.gutenberg.org/cache/epub/{number}/pg{number}.txt")
     return list(dict.fromkeys(urls))
-
-
-def plain_text_url(formats):
-    for key, value in (formats or {}).items():
-        if str(key).lower().startswith("text/plain") and isinstance(value, str) and trusted_url(value):
-            return value
-    return None
 
 
 class _TrustedRedirects(urllib.request.HTTPRedirectHandler):

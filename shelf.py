@@ -28,7 +28,7 @@ def safe_name(book_id):
 
 
 class ReadyShelf:
-    def __init__(self, root, languages=("en", "fr", "zh"), scan_interval=0.0):
+    def __init__(self, root, languages=("en", "fr", "zh")):
         self.root, self.languages = Path(root), tuple(languages)
         self.root.mkdir(parents=True, exist_ok=True)
         self._local = threading.local()
@@ -69,9 +69,6 @@ class ReadyShelf:
         changed = v != self._seen_version
         self._seen_version = v
         return changed
-
-    def scan(self):
-        return self.refresh_if_changed()
 
     @staticmethod
     def _meta(language, row):
@@ -212,10 +209,6 @@ class ReadyShelf:
             entry = self._interest.setdefault((language, book_id), [0.0, 0.0])
             entry[0] += weight
             entry[1] = time.time()
-
-    def interest_score(self, language, book_id):
-        entry = self._interest.get((language, book_id))
-        return entry[0] if entry else 0.0
 
     def evict_cold(self, language, max_cold):
         """Keep at most `max_cold` on-demand books; retire the OLDEST first. Age only: interest never decides what stays,

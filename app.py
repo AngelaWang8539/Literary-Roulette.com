@@ -1,4 +1,4 @@
-"""Folio Wanderer web 0.8: a random ocean of Project Gutenberg books, prepared once and shared by everyone.
+"""Folio Wanderer web app: a random ocean of Project Gutenberg books, prepared once and shared by everyone.
 
 Every spin is a uniform draw from the whole catalogue (universe.py, built from Gutenberg's pg_catalog.csv.gz). A book
 that has been prepared before is instant; a cold one is fetched once by a background worker while the visitor watches
@@ -17,7 +17,6 @@ import analytics
 import draw
 import hardening
 import popularity as popularity_mod
-import prep
 import tickets
 from library import LINK_KINDS
 from registry import RegistryError

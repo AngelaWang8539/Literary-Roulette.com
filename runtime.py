@@ -3,8 +3,6 @@ import codecs
 import logging
 import os
 import secrets
-import shutil
-import threading
 import time
 from pathlib import Path
 
@@ -93,7 +91,6 @@ def settings_from_env(overrides=None):
 
 class Runtime:
     def __init__(self, config):
-        base = Path(config["BASE_DIR"])
         data_dir, instance_dir = Path(config["DATA_DIR"]), Path(config["INSTANCE_DIR"])
         self.secret = load_secret(instance_dir)
         self.registry = registry_mod.Registry(Path(config.get("REGISTRY_PATH") or instance_dir / "registry.sqlite"))
@@ -125,7 +122,6 @@ class Runtime:
         for language, cat in self.catalogues.items():
             self.registry.import_local_books(language, cat.all_books(), {bid: {"verified": True, "text_sha256": info["sha256"]} for bid, info in cat.local_texts.items()})
         self.universe = universe_mod.Universe(self.universe_path, config.get("BLOCKLIST_PATH") or data_dir / "blocklist.json", self.registry)
-        self._build_lock = threading.Lock()
         self.shelf = ReadyShelf(self.shelf_dir, tuple(LANGUAGES))
         self._synced_version, self._cache = -1, {}
         self.seed_gids = {}                       # language -> {gutenberg_id: book_id} for starter books
@@ -202,15 +198,6 @@ class Runtime:
     def fallback_pool(self, language):
         """Ready IDs in draw order: the prepared lake first, followed by bundled starters."""
         return tuple(dict.fromkeys((*self.lake(language), *self.starters(language))))
-
-    def source_notice(self):
-        """A short status message for the UI; an empty string means all mirrors are healthy."""
-        state = self.worker.source_state()
-        if state == "down":
-            return "Project Gutenberg mirrors are resting. Folio Wanderer is serving its ready library while they recover."
-        if state == "degraded":
-            return "Some Project Gutenberg mirrors are resting; another mirror may still be available."
-        return ""
 
     def mode(self, language):
         """"ocean": the whole catalogue is open. "opening": it is being opened right now (the page shows the librarian

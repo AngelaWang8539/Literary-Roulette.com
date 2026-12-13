@@ -27,7 +27,6 @@ import catalogue_csv
 from library import RIGHTS_CLEARED
 
 LANGUAGES = ("en", "fr", "zh")
-POOL_STATUSES = ("pending", "active", "paused", "archived", "starter")
 TEXT_OK = ("unverified", "verified")                 # a text we may try to prepare / serve
 TEXT_STATUSES = ("pending", "unverified", "verified", "failed", "rejected")
 RIGHTS_STATUSES = ("pending_verification", "public_domain_candidate", "approved", "source_licensed", "paused", "withdrawn")

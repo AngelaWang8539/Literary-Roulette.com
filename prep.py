@@ -27,6 +27,7 @@ import threading
 import time
 from pathlib import Path
 
+import fetchguard
 import jobstate
 import segment
 import source
@@ -100,7 +101,7 @@ class PrepWorker:
         self.rng = rng or random.Random()
         self.state_dir.mkdir(parents=True, exist_ok=True)
         self.store = jobstate.JobStore(self.state_dir / "jobs.sqlite", clock=clock)     # progress every process can see
-        self.gate = source.SharedRateGate(self.state_dir / ".gate", self.settings.min_interval)   # courtesy gap, machine-wide
+        self.gate = fetchguard.SharedRateGate(self.state_dir / ".gate", self.settings.min_interval)   # courtesy gap, machine-wide
         self._fail_streak, self._breaker_until, self._breaker_level = 0, 0.0, 0
         self.health = source.SourceHealth(self.state_dir / "source-health.json", clock=clock)
         self._downloads = threading.BoundedSemaphore(max(1, self.settings.source_concurrency))
@@ -586,18 +587,6 @@ class PrepWorker:
                 if failure.get("language") == language and cat.book_token(failure.get("book", "")) == book_token:
                     return None
         return None
-
-    def ahead_of(self, job):
-        """How many cold books are being fetched or waiting in front of this one."""
-        with self._cv:
-            return sum(1 for j in self._jobs.values() if j is not job and j.kind == COLD and (
-                j.state == "running" or (j.state == "queued" and (j.priority, j.queued_at) < (job.priority, job.queued_at))))
-
-    def has_failed(self, language, book_token):
-        cat = self.catalogues[language]
-        with self._cv:
-            return any(f.get("language") == language and cat.book_token(f.get("book", "")) == book_token
-                       for f in self._failed.values())
 
     def replenish(self):
         """Rolling preparation waves. For each language on its own, while the ready library (plus what is already on its way)
