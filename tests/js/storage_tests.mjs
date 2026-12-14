@@ -9,7 +9,7 @@ const fresh = () => new fake.IDBFactory();
 
 function seed(factory, version, stores, rows = {}) {
   return new Promise((resolve, reject) => {
-    const req = factory.open("literary-roulette", version);
+    const req = factory.open("folio-wanderer", version);
     req.onupgradeneeded = () => stores.forEach((s) => req.result.createObjectStore(s, { keyPath: "id" }));
     req.onsuccess = () => {
       const db = req.result, names = Object.keys(rows);
@@ -84,9 +84,15 @@ await test("a restore file that is not ours, or has bad entries, is refused or s
   const lib = createLibrary(idbAdapter(fresh()));
   await assert.rejects(lib.importData({ app: "something-else", history: [] }));
   await assert.rejects(lib.importData(null));
-  const done = await lib.importData({ app: "literary-roulette", history: [{ source: "catalogue", bookKey: "x".repeat(200), passageKey: "p", text: "t", ts: 1 },
+  const done = await lib.importData({ app: "folio-wanderer", history: [{ source: "catalogue", bookKey: "x".repeat(200), passageKey: "p", text: "t", ts: 1 },
     { source: "catalogue", bookKey: "ok", passageKey: "p", text: "t", ts: 5 }, "junk", { source: "upload", bookKey: "u", passageKey: "p", text: "t", ts: 1 }], saved: [{ source: "catalogue" }] });
   assert.deepEqual(done, { history: 1, saved: 0 });
+});
+await test("a history file exported before the rename (old marker) can still be restored, and new exports carry the new marker", async () => {
+  const lib = createLibrary(idbAdapter(fresh()));
+  const old = await lib.importData({ app: "literary-roulette", history: [{ source: "catalogue", bookKey: "ok", passageKey: "p", text: "t", ts: 5 }], saved: [] });
+  assert.deepEqual(old, { history: 1, saved: 0 });
+  assert.equal((await lib.exportData()).app, "folio-wanderer");
 });
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

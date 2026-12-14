@@ -28,9 +28,9 @@ class ReliabilityBase(core.OceanBase):
     SETTINGS = dict(min_interval=0, wave_size=30, library_target=100)
 
     def setUp(self):
-        before = os.environ.get("LR_RATE_API")
-        os.environ["LR_RATE_API"] = "0"                      # one test client stands in for many readers: the per-visitor limiter would throttle the test itself
-        self.addCleanup(lambda: os.environ.pop("LR_RATE_API", None) if before is None else os.environ.__setitem__("LR_RATE_API", before))
+        before = os.environ.get("FW_RATE_API")
+        os.environ["FW_RATE_API"] = "0"                      # one test client stands in for many readers: the per-visitor limiter would throttle the test itself
+        self.addCleanup(lambda: os.environ.pop("FW_RATE_API", None) if before is None else os.environ.__setitem__("FW_RATE_API", before))
         super().setUp()
         self.fetched_by = []
         self.rt.worker._fetch = self.fetch

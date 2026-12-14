@@ -3,7 +3,7 @@
 Three layers (readers only ever see the first; the others work in background workers):
   1. the prepared library (shelf.py): every book already prepared is served without contacting anyone;
   2. the verified mirror network: Gutenberg's own HTTPS mirrors, fastest healthy one first, a failing one is rested;
-  3. Gutenberg's main site: only as an explicitly configured last resort (LR_ALLOW_WWW=1), never the first choice.
+  3. Gutenberg's main site: only as an explicitly configured last resort (FW_ALLOW_WWW=1), never the first choice.
 Redirects stay on trusted hosts, responses are size-capped, and unhealthy hosts are remembered.
 """
 import json
@@ -88,9 +88,9 @@ class SourceResting(TransientSourceError):
 
 
 def _custom_mirrors():
-    """Extra HTTPS mirrors from LR_MIRROR_BASES (comma separated). A plain base is a digit-tree mirror; prefix `epub:` for the generated layout."""
+    """Extra HTTPS mirrors from FW_MIRROR_BASES (comma separated). A plain base is a digit-tree mirror; prefix `epub:` for the generated layout."""
     mirrors = []
-    for raw in (os.environ.get("LR_MIRROR_BASES") or "").split(","):
+    for raw in (os.environ.get("FW_MIRROR_BASES") or "").split(","):
         value, layout = raw.strip().rstrip("/"), "tree"
         if value.startswith("epub:"):
             value, layout = value[5:], "epub"
@@ -100,7 +100,7 @@ def _custom_mirrors():
                 continue
         except (TypeError, ValueError):
             continue
-        mirrors.append(Mirror(value, layout, "added by LR_MIRROR_BASES"))
+        mirrors.append(Mirror(value, layout, "added by FW_MIRROR_BASES"))
     return tuple(dict.fromkeys(mirrors))
 
 
@@ -110,7 +110,7 @@ def verified_mirrors():
 
 
 def main_site_allowed():
-    return (os.environ.get("LR_ALLOW_WWW") or "").strip().lower() in {"1", "true", "yes", "on"}
+    return (os.environ.get("FW_ALLOW_WWW") or "").strip().lower() in {"1", "true", "yes", "on"}
 
 
 def _base_matches(value, base):
@@ -163,7 +163,7 @@ def _book_urls(mirror, number):
 
 
 def mirror_urls(gid, supplied=()):
-    """Every address to try for one book, in order: the verified mirrors (layer 2); then, only if LR_ALLOW_WWW=1, Gutenberg's own site
+    """Every address to try for one book, in order: the verified mirrors (layer 2); then, only if FW_ALLOW_WWW=1, Gutenberg's own site
     (layer 3: the addresses the catalogue gave us, then the standard one)."""
     try:
         number = int(gid)

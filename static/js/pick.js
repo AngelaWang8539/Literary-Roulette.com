@@ -1,5 +1,5 @@
 // Random choices for books the reader uploaded (the public catalogue is chosen on the server).
-// Same rules as catalogue.py: pick a BOOK uniformly first, then a passage, and avoid repeats.
+// Same rules as the server (draw.py): pick a BOOK uniformly first, then a passage, and avoid repeats.
 const pick = (list, rng) => list[Math.floor(rng() * list.length)];
 
 function pickUnseen(indices, seen, rng) {

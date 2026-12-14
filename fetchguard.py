@@ -3,7 +3,7 @@
 Nothing a visitor does ever reaches this module: it is used only by background jobs. For each provider a `Guard` gives:
 
 * an https-only, per-provider host allowlist (redirects are re-checked, so a redirect cannot leave the allowlist);
-* an explicit User-Agent with a contact (set LR_CONTACT_EMAIL, and LR_SITE_URL if you have one);
+* an explicit User-Agent with a contact (set FW_CONTACT_EMAIL, and FW_SITE_URL if you have one);
 * connect/read timeout, a total deadline, a response-size cap and a content-type check;
 * Retry-After is respected; transient failures (network, 408/425/429/5xx) are retried with exponential back-off and
   jitter; permanent ones (404, other 4xx, wrong content, too large) are never retried;
@@ -27,13 +27,13 @@ TRANSIENT_STATUS = (408, 425, 429, 500, 502, 503, 504)
 
 
 def user_agent(env=os.environ):
-    """LR_CONTACT_EMAIL (and optionally LR_SITE_URL) go into every request, so a provider can reach a person instead of blocking us."""
-    email = (env.get("LR_CONTACT_EMAIL") or env.get("LR_CONTACT") or "").strip()
-    site = (env.get("LR_SITE_URL") or "").strip()
+    """FW_CONTACT_EMAIL (and optionally FW_SITE_URL) go into every request, so a provider can reach a person instead of blocking us."""
+    email = (env.get("FW_CONTACT_EMAIL") or "").strip()
+    site = (env.get("FW_SITE_URL") or "").strip()
     contact = ", ".join(x for x in (site, email) if x)
     if contact:
-        return f"LiteraryRoulette/{VERSION} (+{contact})"
-    return f"LiteraryRoulette/{VERSION} (background data preparation; contact via the site's About page)"
+        return f"FolioWanderer/{VERSION} (+{contact})"
+    return f"FolioWanderer/{VERSION} (background data preparation; contact via the site's About page)"
 
 
 class FetchError(Exception):

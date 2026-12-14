@@ -17,7 +17,7 @@ let root = null, els = null, timer = null, hideTimer = null, width = MIN_WIDTH, 
 const scene = newScene(MIN_WIDTH);
 const active = new Set();
 const reduced = () => !!(globalThis.matchMedia && globalThis.matchMedia("(prefers-reduced-motion: reduce)").matches);
-const translate = (s) => (globalThis.LR_I18N ? globalThis.LR_I18N.t(s) : s);
+const translate = (s) => (globalThis.FW_I18N ? globalThis.FW_I18N.t(s) : s);
 
 function ensure() {
   if (els) return true;

@@ -32,7 +32,7 @@ import jobstate
 import segment
 import source
 
-log = logging.getLogger("literary_roulette.prep")
+log = logging.getLogger("folio_wanderer.prep")
 LOCAL, COLD = "local", "cold"
 STALE_LOCK_SECONDS = 15 * 60
 
@@ -202,11 +202,11 @@ class PrepWorker:
             return
         self._stop.clear()
         for i in range(threads or self.settings.workers):
-            t = threading.Thread(target=self._loop, name=f"lr-prep-{i}", daemon=True)
+            t = threading.Thread(target=self._loop, name=f"fw-prep-{i}", daemon=True)
             t.start()
             self._threads.append(t)
         if scheduler:
-            sched = threading.Thread(target=self._scheduler, name="lr-prep-scheduler", daemon=True)
+            sched = threading.Thread(target=self._scheduler, name="fw-prep-scheduler", daemon=True)
             sched.start()
             self._threads.append(sched)
 

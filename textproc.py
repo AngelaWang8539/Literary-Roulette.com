@@ -1,4 +1,4 @@
-"""Turn Project Gutenberg plain text into clean reading text, then into roulette passages.
+"""Turn Project Gutenberg plain text into clean reading text, then into reading passages.
 
 static/js/chunker.js is a JavaScript copy of the generic rules (used for uploaded books).
 If you change a rule here, change it there too and bump RULES_VERSION.

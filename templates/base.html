@@ -5,6 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Folio Wanderer{% endblock %}</title>
   <meta name="description" content="Read a random passage first. Find out which book it came from when you choose to.">
+  <meta property="og:site_name" content="Folio Wanderer">
+  <meta property="og:title" content="Folio Wanderer">
+  <meta property="og:description" content="Read a random passage first. Find out which book it came from when you choose to.">
+  <meta property="og:image" content="{{ url_for('static', filename='img/folio-wanderer-logo.png', _external=True) }}">
+  <meta name="twitter:card" content="summary">
 
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='mobile.css') }}" media="(max-width: 700px)">
@@ -34,7 +39,7 @@
   <main id="main">{% block main %}{% endblock %}</main>
   <footer class="site-footer">
     <p>Made by {{ site.creator_name }}.</p>
-    <p><a href="{{ url_for('about') }}#how">How it works</a> &middot; <a href="{{ url_for('about') }}#rights">Content rights</a> &middot; <a href="{{ url_for('about') }}#privacy">Privacy</a></p>
+    <p><a href="{{ url_for('about') }}#how">How it works</a> &middot; <a href="{{ url_for('about') }}#rights">Content rights</a> &middot; <a href="{{ url_for('about') }}#privacy">Privacy</a> &middot; <a href="https://www.gutenberg.org/donate/" rel="noopener noreferrer">Support Project Gutenberg</a></p>
     <p>Rights and content contact: {{ site.contact_email }}</p>
   </footer>
   <script src="{{ url_for('static', filename='js/i18n.js') }}"></script>

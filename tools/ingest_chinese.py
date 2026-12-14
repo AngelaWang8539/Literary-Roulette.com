@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Download Chinese Project Gutenberg plain text, convert Traditional -> Simplified,
-clean Gutenberg wrappers, and write roulette-ready UTF-8 files.
+clean Gutenberg wrappers, and write reading-ready UTF-8 files.
 
 Run from the Folio Wanderer project root:
     python3 tools/ingest_chinese.py
@@ -26,7 +26,7 @@ DATA = ROOT / "data" / "zh"
 RAW_DIR = DATA / "source_gutenberg"
 OUT_DIR = DATA / "texts"
 MANIFEST_PATH = OUT_DIR / "manifest.json"
-UA = "LiteraryRoulette/0.3 (local public-domain text importer)"
+UA = "FolioWanderer/0.3 (local public-domain text importer)"
 CC = OpenCC("t2s")
 CJK_RE = re.compile(r"[\u3400-\u9fff]")
 START_RE = re.compile(r"\*{3,}\s*START OF THE PROJECT GUTENBERG EBOOK.*?\*{3,}", re.I)

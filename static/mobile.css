@@ -1,17 +1,17 @@
 /* Folio Wanderer: phone layer. Loaded only on screens up to 700px wide (see the media attribute in base.html),
    so the computer look in style.css is never affected. To restyle the phone, change the tokens below. */
-@font-face { font-family: "LR Lora"; font-weight: 400; font-style: normal; font-display: swap; src: url("fonts/share/lora-latin-400-normal.woff2") format("woff2"); }
-@font-face { font-family: "LR Lora"; font-weight: 700; font-style: normal; font-display: swap; src: url("fonts/share/lora-latin-700-normal.woff2") format("woff2"); }
-@font-face { font-family: "LR Poppins"; font-weight: 400; font-style: normal; font-display: swap; src: url("fonts/share/poppins-latin-400-normal.woff2") format("woff2"); }
-@font-face { font-family: "LR Poppins"; font-weight: 500; font-style: normal; font-display: swap; src: url("fonts/share/poppins-latin-500-normal.woff2") format("woff2"); }
-@font-face { font-family: "LR Poppins"; font-weight: 600; font-style: normal; font-display: swap; src: url("fonts/share/poppins-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "FW Lora"; font-weight: 400; font-style: normal; font-display: swap; src: url("fonts/share/lora-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "FW Lora"; font-weight: 700; font-style: normal; font-display: swap; src: url("fonts/share/lora-latin-700-normal.woff2") format("woff2"); }
+@font-face { font-family: "FW Poppins"; font-weight: 400; font-style: normal; font-display: swap; src: url("fonts/share/poppins-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "FW Poppins"; font-weight: 500; font-style: normal; font-display: swap; src: url("fonts/share/poppins-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "FW Poppins"; font-weight: 600; font-style: normal; font-display: swap; src: url("fonts/share/poppins-latin-600-normal.woff2") format("woff2"); }
 
 @media (max-width: 700px) {
   :root {
     --page: #f4f0e7; --ivory: #f4f0e7; --paper: #fbf7ee; --panel: #ffffff; --tan: #ece4d4; --dark: #25241f;
     --ink: #23221e; --muted: #5f5b51; --forest: #23221e; --forest-deep: #23221e; --line: #ded4bf; --focus: #23221e;
-    --serif: "LR Lora", Georgia, "Songti SC", "Noto Serif SC", "Source Han Serif SC", serif;
-    --sans: "LR Poppins", -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", "PingFang SC", "Microsoft YaHei", Arial, sans-serif;
+    --serif: "FW Lora", Georgia, "Songti SC", "Noto Serif SC", "Source Han Serif SC", serif;
+    --sans: "FW Poppins", -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", "PingFang SC", "Microsoft YaHei", Arial, sans-serif;
     --shadow: 0 1px 2px rgba(60, 50, 20, .06), 0 8px 24px rgba(60, 50, 20, .07);
     --edge: 1.2rem;          /* the one side margin, 19px, used by header, language bar, main and footer */
   }
@@ -38,12 +38,12 @@
   main { max-width: none; padding: 0 var(--edge) .6rem; }
   .card-label, .flourish, .journey { display: none; }
   /* first screen = intro (small), reading sheet, tray. Notices go under the tray, small and quiet. */
-  #view-roulette { display: flex; flex-direction: column; }
+  #view-reading { display: flex; flex-direction: column; }
   .ocean-line { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin: .1rem 0 .5rem; font: 400 .8125rem/1.4 var(--sans); font-style: normal; color: var(--muted); }
   .stage { order: 1; gap: .5rem; }
   #book-details { order: 2; }                    /* revealed details sit below the reading area and tray, as on the computer */
-  #view-roulette .banner { order: 3; margin: .55rem 0 0; padding: .1rem 0 .1rem .7rem; border: 0; border-left: 2px solid var(--line); border-radius: 0; background: none; color: var(--muted); font-size: .74rem; line-height: 1.45; }
-  #view-roulette .banner.warn { background: none; }
+  #view-reading .banner { order: 3; margin: .55rem 0 0; padding: .1rem 0 .1rem .7rem; border: 0; border-left: 2px solid var(--line); border-radius: 0; background: none; color: var(--muted); font-size: .74rem; line-height: 1.45; }
+  #view-reading .banner.warn { background: none; }
 
   /* reading sheet */
   .passage-card { min-height: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--paper); box-shadow: var(--shadow); }

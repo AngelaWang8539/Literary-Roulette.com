@@ -10,7 +10,7 @@
 * `sync_runs`           one row per provider run: state, counts, completeness, retries, error class, generation. The
                         "last good" run of a provider is what the status page shows; a failed run never replaces data.
 
-The roulette itself never reads this file per spin: universe.py builds the read-optimised random index from it, and only the
+The draw itself never reads this file per spin: universe.py builds the read-optimised random index from it, and only the
 small set of books that are NOT eligible is consulted while drawing. SQLite (WAL) is the durable layer for now; every table
 maps one-to-one onto Postgres, which is how it moves to Supabase when more than one machine needs it (docs/REGISTRY.md).
 """

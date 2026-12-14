@@ -824,7 +824,7 @@ class SecretKeyTests(unittest.TestCase):
     def test_workers_starting_at_the_same_moment_get_the_same_key(self):
         import threading, runtime
         d = Path(tempfile.mkdtemp()); keys = []
-        os.environ.pop("LR_SECRET_KEY", None)
+        os.environ.pop("FW_SECRET_KEY", None)
         ts = [threading.Thread(target=lambda: keys.append(runtime.load_secret(d))) for _ in range(12)]
         [t.start() for t in ts]; [t.join() for t in ts]
         self.assertEqual(len(set(keys)), 1); self.assertEqual(len(keys), 12)

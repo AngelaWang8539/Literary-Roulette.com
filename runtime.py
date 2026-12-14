@@ -18,7 +18,7 @@ from library import Catalogue, load_json_list, load_manifest
 from shelf import ReadyShelf
 
 LANGUAGES = {"en": "English", "fr": "Français", "zh": "中文"}
-log = logging.getLogger("literary_roulette.runtime")
+log = logging.getLogger("folio_wanderer.runtime")
 
 
 def ensure_idna_codec():
@@ -49,10 +49,19 @@ def ensure_idna_codec():
 ensure_idna_codec()
 
 
+def warn_about_old_variables(environ=None):
+    """Settings used to start with LR_ and now start with FW_. An old one is ignored, and a silently ignored FW_SECRET_KEY, FW_ADMIN_TOKEN or
+    FW_PRODUCTION would be a security matter, so say so loudly at start. Returns the names found."""
+    old = sorted(k for k in (os.environ if environ is None else environ) if k.startswith("LR_"))
+    if old:
+        log.warning("These settings use the old LR_ prefix and are IGNORED: %s. Rename them to start with FW_ instead.", ", ".join(old))
+    return old
+
+
 def load_secret(instance_dir):
-    """The signing key. Use LR_SECRET_KEY on several machines. On one machine it is created once, atomically, so several
+    """The signing key. Use FW_SECRET_KEY on several machines. On one machine it is created once, atomically, so several
     Gunicorn workers starting at the same moment all end up with the SAME key (otherwise their tickets would not match)."""
-    env = os.environ.get("LR_SECRET_KEY")
+    env = os.environ.get("FW_SECRET_KEY")
     if env:
         return env
     instance_dir.mkdir(parents=True, exist_ok=True)
@@ -73,17 +82,17 @@ def load_secret(instance_dir):
 
 def settings_from_env(overrides=None):
     env, kw = os.environ, {}
-    names = {"LR_WAVE_SIZE": "wave_size", "LR_BACKGROUND_CAP": "background_cap", "LR_PREP_WORKERS": "workers",
-             "LR_SOURCE_CONCURRENCY": "source_concurrency", "LR_SOURCE_MIN_INTERVAL": "min_interval",
-             "LR_PREP_CHECK_SECONDS": "check_interval", "LR_MAX_COLD_WAIT": "max_cold_wait", "LR_QUEUE_CAP": "queue_cap",
-             "LR_BACKGROUND_SLOTS": "background_slots"}
+    names = {"FW_WAVE_SIZE": "wave_size", "FW_BACKGROUND_CAP": "background_cap", "FW_PREP_WORKERS": "workers",
+             "FW_SOURCE_CONCURRENCY": "source_concurrency", "FW_SOURCE_MIN_INTERVAL": "min_interval",
+             "FW_PREP_CHECK_SECONDS": "check_interval", "FW_MAX_COLD_WAIT": "max_cold_wait", "FW_QUEUE_CAP": "queue_cap",
+             "FW_BACKGROUND_SLOTS": "background_slots"}
     for var, key in names.items():
         if env.get(var):
             kw[key] = env[var]
-    target = env.get("LR_LIBRARY_TARGET")
+    target = env.get("FW_LIBRARY_TARGET")
     if target:
         kw["library_target"] = 10**9 if target.strip().lower() == "all" else target
-    if env.get("LR_REPLENISH") == "0":
+    if env.get("FW_REPLENISH") == "0":
         kw["replenish"] = False
     kw.update(overrides or {})
     return prep.Settings(**kw)
@@ -130,7 +139,7 @@ class Runtime:
                                         if str(b.get("gutenberg_id") or "").isdigit() and b["id"] in cat.local_texts}
         self.sync_external()
         self.status_path = instance_dir / "catalogue_status.json"
-        self.csv_override = config.get("CATALOG_CSV") or os.environ.get("LR_CATALOG_CSV")
+        self.csv_override = config.get("CATALOG_CSV") or os.environ.get("FW_CATALOG_CSV")
         self.max_age_hours = float(config.get("CATALOGUE_MAX_AGE_HOURS", 24))
         self.sync = None
         self.settings = settings_from_env(config.get("PREP_SETTINGS"))
@@ -138,12 +147,12 @@ class Runtime:
         self.guards = fetchguard.make_guards(self.shelf_dir / ".gate", min_interval=self.settings.min_interval)   # same gate as book downloads
         self.popularity = popularity_mod.Popularity(instance_dir / "popularity.json", guard=self.guards["gutenberg"], registry=self.registry)
         self.text_store = intake.TextStore(Path(config.get("AUTHOR_TEXTS_DIR") or instance_dir / "registry" / "texts"))
-        wanted = env.get("LR_GUTENDEX_CENSUS", "").strip().lower()      # "1" / "all": every language; "fr,zh": only those; unset / "0": off
+        wanted = env.get("FW_GUTENDEX_CENSUS", "").strip().lower()      # "1" / "all": every language; "fr,zh": only those; unset / "0": off
         census_languages = None if wanted in ("", "0") else (tuple(LANGUAGES) if wanted in ("1", "all") else tuple(c for c in wanted.replace(" ", "").split(",") if c in LANGUAGES)) or None
         self.gutendex = gutendex_mod.Gutendex(
-            self.registry, self.guards["gutendex"], prefer=self.gutendex_targets, enabled=env.get("LR_GUTENDEX", "1") != "0",
-            per_run=int(env.get("LR_GUTENDEX_PER_RUN", 640 if census_languages else 160)),
-            interval=float(env.get("LR_GUTENDEX_HOURS", 1 / 6 if census_languages else 6)) * 3600,      # a census works through its backlog every ten minutes
+            self.registry, self.guards["gutendex"], prefer=self.gutendex_targets, enabled=env.get("FW_GUTENDEX", "1") != "0",
+            per_run=int(env.get("FW_GUTENDEX_PER_RUN", 640 if census_languages else 160)),
+            interval=float(env.get("FW_GUTENDEX_HOURS", 1 / 6 if census_languages else 6)) * 3600,      # a census works through its backlog every ten minutes
             census=bool(census_languages), census_languages=census_languages)
         self.worker = prep.PrepWorker(self.shelf, self.catalogues, self.universe, self.shelf_dir, self.settings,
                                       fetcher=config.get("FETCHER"), registry=self.registry, text_store=self.text_store)

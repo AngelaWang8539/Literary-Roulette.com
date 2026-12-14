@@ -1,7 +1,7 @@
 (() => {
   "use strict";
   const $ = (id) => document.getElementById(id);
-  let token = sessionStorage.getItem("lr-admin") || "";
+  let token = sessionStorage.getItem("fw-admin") || "";
   const note = (text, bad) => { $("note").textContent = text || ""; $("note").className = bad ? "bad" : ""; };
   const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const when = (t) => (t ? new Date(t * 1000).toLocaleString() : "never");
@@ -10,7 +10,7 @@
   async function api(path, body) {
     const res = await fetch(path, {
       method: body ? "POST" : "GET",
-      headers: { "X-LR-Admin": token, ...(body ? { "Content-Type": "application/json" } : {}) },
+      headers: { "X-FW-Admin": token, ...(body ? { "Content-Type": "application/json" } : {}) },
       body: body ? JSON.stringify(body) : undefined,
     });
     const data = await res.json().catch(() => ({}));
@@ -76,7 +76,7 @@
   }
 
   $("tabs").addEventListener("click", (e) => { const t = e.target.closest("[data-tab]"); if (t) show(t.dataset.tab); });
-  $("login").addEventListener("submit", (e) => { e.preventDefault(); token = $("token").value.trim(); sessionStorage.setItem("lr-admin", token); $("token").value = ""; show(tab); });
+  $("login").addEventListener("submit", (e) => { e.preventDefault(); token = $("token").value.trim(); sessionStorage.setItem("fw-admin", token); $("token").value = ""; show(tab); });
   $("filters").addEventListener("submit", (e) => { e.preventDefault(); books().catch((x) => note(x.message, true)); });
   document.addEventListener("click", async (e) => {
     const run = e.target.closest("[data-run]");
@@ -92,5 +92,5 @@
       books(); summary();
     } catch (x) { note(x.message, true); }
   });
-  if (token) show("books"); else note("Enter the admin token (LR_ADMIN_TOKEN) to unlock.");
+  if (token) show("books"); else note("Enter the admin token (FW_ADMIN_TOKEN) to unlock.");
 })();

@@ -4,12 +4,12 @@ Wire it in with ONE line inside create_app(), just before `return app`:
     import hardening; hardening.apply(app)
 
 Everything is switched by environment variables, so local development stays exactly as it is:
-    LR_PRODUCTION=1        Secure session cookie, HSTS on https
-    LR_TRUSTED_PROXIES=1   how many proxies sit in front (Cloudflare/nginx/the host's router); fixes client IP and https
-    LR_CSP=report|enforce|off   default "report": violations are only logged in the browser Console, nothing breaks
-    LR_RATE_EVENT=120      /api/event requests per minute per visitor (0 = off)
-    LR_RATE_API=240        all other /api/ requests per minute per visitor (0 = off)
-    LR_RATE_ADMIN=60       /api/admin/ requests per minute per address (0 = off); admin also needs LR_ADMIN_TOKEN
+    FW_PRODUCTION=1        Secure session cookie, HSTS on https
+    FW_TRUSTED_PROXIES=1   how many proxies sit in front (Cloudflare/nginx/the host's router); fixes client IP and https
+    FW_CSP=report|enforce|off   default "report": violations are only logged in the browser Console, nothing breaks
+    FW_RATE_EVENT=120      /api/event requests per minute per visitor (0 = off)
+    FW_RATE_API=240        all other /api/ requests per minute per visitor (0 = off)
+    FW_RATE_ADMIN=60       /api/admin/ requests per minute per address (0 = off); admin also needs FW_ADMIN_TOKEN
 The rate limiter lives in each server process. It is a seatbelt; the real limit belongs at the proxy or CDN.
 """
 import os
@@ -81,12 +81,12 @@ class RateLimiter:
 
 def apply(app, env=os.environ, metrics=None):
     from flask import g, jsonify, request
-    production = env.get("LR_PRODUCTION") == "1"
-    if production and not env.get("LR_SECRET_KEY"):
-        app.logger.warning("LR_PRODUCTION=1 without LR_SECRET_KEY: the signing key lives in instance/secret.key, so every redeploy on a "
-                           "disk that is not kept would invalidate readers' saved history keys and open tickets. Set LR_SECRET_KEY.")
+    production = env.get("FW_PRODUCTION") == "1"
+    if production and not env.get("FW_SECRET_KEY"):
+        app.logger.warning("FW_PRODUCTION=1 without FW_SECRET_KEY: the signing key lives in instance/secret.key, so every redeploy on a "
+                           "disk that is not kept would invalidate readers' saved history keys and open tickets. Set FW_SECRET_KEY.")
     metrics = metrics or Metrics()
-    app.extensions["lr_metrics"] = metrics
+    app.extensions["fw_metrics"] = metrics
 
     # 1) cookies: never readable by scripts, not sent on cross-site requests, https-only in production
     app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax", SESSION_COOKIE_SECURE=production)
@@ -96,15 +96,15 @@ def apply(app, env=os.environ, metrics=None):
         app.config["MAX_CONTENT_LENGTH"] = 64 * 1024
 
     # 3) behind a proxy: real client address and https scheme
-    proxies = _int("LR_TRUSTED_PROXIES", 0) if env is os.environ else int(env.get("LR_TRUSTED_PROXIES", 0))
+    proxies = _int("FW_TRUSTED_PROXIES", 0) if env is os.environ else int(env.get("FW_TRUSTED_PROXIES", 0))
     if proxies > 0:
         from werkzeug.middleware.proxy_fix import ProxyFix
         app.wsgi_app = ProxyFix(app.wsgi_app, x_for=proxies, x_proto=proxies, x_host=proxies)
 
     # 4) rate limits
     limiter = RateLimiter()
-    app.extensions["lr_limiter"] = limiter
-    rate_event, rate_api, rate_admin = int(env.get("LR_RATE_EVENT", 120)), int(env.get("LR_RATE_API", 240)), int(env.get("LR_RATE_ADMIN", 60))
+    app.extensions["fw_limiter"] = limiter
+    rate_event, rate_api, rate_admin = int(env.get("FW_RATE_EVENT", 120)), int(env.get("FW_RATE_API", 240)), int(env.get("FW_RATE_ADMIN", 60))
 
     @app.before_request
     def _limit():
@@ -116,7 +116,7 @@ def apply(app, env=os.environ, metrics=None):
             resp = jsonify(ok=False, code="too_large", message="That request is too large.")
             resp.status_code = 413
             return resp
-        g.lr_t0 = time.perf_counter() if path in TIMED else None
+        g.fw_t0 = time.perf_counter() if path in TIMED else None
         if path.startswith("/api/admin/"):
             bucket, limit = "admin", rate_admin
         else:
@@ -130,7 +130,7 @@ def apply(app, env=os.environ, metrics=None):
         return resp
 
     # 5) security headers on every response
-    csp_mode = env.get("LR_CSP", "report")
+    csp_mode = env.get("FW_CSP", "report")
 
     @app.after_request
     def _headers(resp):
@@ -144,7 +144,7 @@ def apply(app, env=os.environ, metrics=None):
             h.setdefault("Content-Security-Policy-Report-Only", CSP)
         if request.path.startswith(("/admin/", "/api/admin/")):
             h["Cache-Control"], h["X-Robots-Tag"] = "no-store", "noindex, nofollow"
-        started = g.get("lr_t0")
+        started = g.get("fw_t0")
         if started is not None and request.path in TIMED:
             metrics.observe(TIMED[request.path], time.perf_counter() - started)
         if request.is_secure and production:

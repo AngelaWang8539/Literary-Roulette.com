@@ -3,7 +3,7 @@
 For ids the library actually holds (prepared books, the top lists) it asks Gutendex for up to 32 books per request and records,
 per book: a dated provider snapshot (normalized fields + hash of the raw answer), a download-count observation (NULL when
 absent), and catalogue fields (subjects, bookshelves) that an admin has not confirmed. A copyright flag holds a book for review.
-Census mode widens the targets to the eligible catalogue (all languages, or only the ones named: LR_GUTENDEX_CENSUS=fr,zh), oldest
+Census mode widens the targets to the eligible catalogue (all languages, or only the ones named: FW_GUTENDEX_CENSUS=fr,zh), oldest
 observation first; only a finished census of a language lets its percentile badges appear (registry.complete). The small languages
 finish in minutes (about 32 books per request); English takes hours. Runs are recorded; a failed or partial run never removes data.
 """

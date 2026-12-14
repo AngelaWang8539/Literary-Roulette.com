@@ -16,7 +16,7 @@ def fetch(gid):
     errors = []
     for url in urls:
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": "LiteraryRoulette/0.3 French importer"})
+            req = urllib.request.Request(url, headers={"User-Agent": "FolioWanderer/0.3 French importer"})
             with urllib.request.urlopen(req, timeout=60) as response:
                 return response.read().decode("utf-8-sig"), url
         except Exception as exc:

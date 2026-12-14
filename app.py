@@ -20,7 +20,7 @@ import popularity as popularity_mod
 import tickets
 from library import LINK_KINDS
 from registry import RegistryError
-from runtime import LANGUAGES, Runtime
+from runtime import LANGUAGES, Runtime, warn_about_old_variables
 
 SITE = {"creator_name": "[Your Name]", "contact_email": "[rights contact email to be added]"}
 EVENT_NAMES = ("passage_displayed", "another_passage_requested", "another_book_requested", "book_hidden",
@@ -36,20 +36,21 @@ def _env_flag(name, default):
 
 
 def create_app(test_config=None):
+    warn_about_old_variables()
     base = Path(__file__).resolve().parent
     app = Flask(__name__)
     app.config.update(
         BASE_DIR=base, DATA_DIR=base / "data", INSTANCE_DIR=base / "instance", SHELF_DIR=None, DB_PATH=None,
         DEFAULT_LANGUAGE="en", RNG=None, SITE=SITE, 
         # Rights stay a separate gate from technical checks. While books.json still says
-        # "pending_verification", this lets you test locally. Set LR_ALLOW_PENDING_RIGHTS=0 to go public.
-        ALLOW_PENDING_RIGHTS=_env_flag("LR_ALLOW_PENDING_RIGHTS", True),
-        EMBEDDED_WORKER=_env_flag("LR_EMBEDDED_WORKER", True),
-        AUTO_REFRESH_CATALOGUE=True, CATALOGUE_MAX_AGE_HOURS=float(os.environ.get("LR_CATALOGUE_MAX_AGE_HOURS", "24")),
-        TICKET_TTL=int(os.environ.get("LR_TICKET_TTL", "7200")),
-        BATCH_SIZE=int(os.environ.get("LR_BATCH_SIZE", "3")), MAX_BATCH=5,
-        CATALOG_CSV=None, OFFLINE_STARTER=_env_flag("LR_OFFLINE_STARTER", False),
-        PREP_SETTINGS=None, FETCHER=None, ADMIN_TOKEN=os.environ.get("LR_ADMIN_TOKEN"),
+        # "pending_verification", this lets you test locally. Set FW_ALLOW_PENDING_RIGHTS=0 to go public.
+        ALLOW_PENDING_RIGHTS=_env_flag("FW_ALLOW_PENDING_RIGHTS", False),
+        EMBEDDED_WORKER=_env_flag("FW_EMBEDDED_WORKER", True),
+        AUTO_REFRESH_CATALOGUE=True, CATALOGUE_MAX_AGE_HOURS=float(os.environ.get("FW_CATALOGUE_MAX_AGE_HOURS", "24")),
+        TICKET_TTL=int(os.environ.get("FW_TICKET_TTL", "7200")),
+        BATCH_SIZE=int(os.environ.get("FW_BATCH_SIZE", "3")), MAX_BATCH=5,
+        CATALOG_CSV=None, OFFLINE_STARTER=_env_flag("FW_OFFLINE_STARTER", False),
+        PREP_SETTINGS=None, FETCHER=None, ADMIN_TOKEN=os.environ.get("FW_ADMIN_TOKEN"),
     )
     if test_config:
         app.config.update(test_config)
@@ -67,7 +68,7 @@ def create_app(test_config=None):
         for problem in cat.problems:
             app.logger.warning("%s catalogue: %s", language, problem)
     if app.config["ALLOW_PENDING_RIGHTS"]:
-        app.logger.warning("Serving books whose rights_status is 'pending_verification' (LR_ALLOW_PENDING_RIGHTS=1). "
+        app.logger.warning("Serving books whose rights_status is 'pending_verification' (FW_ALLOW_PENDING_RIGHTS=1). "
                            "Clear each book's rights before a public launch.")
     analytics.init_db(db_path)
     if not app.testing:
@@ -75,7 +76,7 @@ def create_app(test_config=None):
 
     if not app.testing:
         # Threads that prepare books always run here, so a visitor's cold pick is never stranded. With
-        # LR_EMBEDDED_WORKER=1 (default) this process also opens/refreshes the catalogue and grows the library;
+        # FW_EMBEDDED_WORKER=1 (default) this process also opens/refreshes the catalogue and grows the library;
         # with 0, run `python worker.py` once for that.
         rt.worker.seed_local()
         rt.worker.start(scheduler=app.config["EMBEDDED_WORKER"])
@@ -183,7 +184,7 @@ def create_app(test_config=None):
         return jsonify(ok=True, ready=rt.ready_counts(), mode={code: rt.mode(code) for code in LANGUAGES})
 
     def admin_ok():
-        token, sent = app.config["ADMIN_TOKEN"], request.headers.get("X-LR-Admin", "")
+        token, sent = app.config["ADMIN_TOKEN"], request.headers.get("X-FW-Admin", "")
         return bool(token) and hmac.compare_digest(sent.encode("utf-8"), str(token).encode("utf-8"))
 
     # ---- status ------------------------------------------------------------------------------
@@ -411,7 +412,7 @@ def create_app(test_config=None):
         rt.shelf.note_interest(language, book["id"], "link")
         return redirect(url, 302)
 
-    # ---- Registry Center (admin only: needs LR_ADMIN_TOKEN; everything else answers 404/401) ---------------------------
+    # ---- Registry Center (admin only: needs FW_ADMIN_TOKEN; everything else answers 404/401) ---------------------------
     def admin_gate():
         if not app.config["ADMIN_TOKEN"]:
             return fail("not_found", "Not found.", 404)
@@ -504,7 +505,7 @@ def create_app(test_config=None):
         jobs = {"catalogue": rt.sync.run, "gutendex": rt.gutendex.run, "scores": rt.popularity.refresh}
         if name not in jobs:
             return fail("unknown_provider", "Unknown provider.", 404)
-        threading.Thread(target=jobs[name], name=f"lr-run-{name}", daemon=True).start()
+        threading.Thread(target=jobs[name], name=f"fw-run-{name}", daemon=True).start()
         return jsonify(ok=True, started=name)
 
     @app.after_request

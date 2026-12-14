@@ -1,50 +1,31 @@
 # Serving Folio Wanderer with Gunicorn
 
-Gunicorn runs several copies (workers) of the web app so many readers are served at once. This guide is for ONE machine.
-
-## What runs where
+Start command (what Render runs):
 
 ```
-nginx (optional)  ->  gunicorn: 3-4 web workers   (readers: draws, polls, reveals, cold-book preparation on request)
-                      python worker.py: 1 process  (opens/refreshes the catalogue, grows the library in the background)
-                      all share ONE folder: instance/   (catalogue index, library, job progress, secret key, analytics)
+gunicorn -c gunicorn.conf.py wsgi:app
 ```
 
-## Steps
+`gunicorn.conf.py` reads three things: `PORT` (default 8000, the app listens on `0.0.0.0:PORT`), `WEB_CONCURRENCY` (processes, default **1**) and `FW_THREADS` (threads per process, default 8).
+Every other setting is a `FW_` variable; the full list with defaults is the table in the [README](../README.md#settings).
 
-```
-python -m pip install -r requirements.txt -r requirements-prod.txt
-python worker.py                                   # terminal 1: keep it running (opens the catalogue the first time)
-gunicorn -c gunicorn.conf.py wsgi:app              # terminal 2: open http://127.0.0.1:8000
-```
+## One process, many threads
 
-Start `worker.py` first on a fresh install: the web workers show the librarian's catalogue cart until it has opened the catalogue.
-For a quick local trial with a saved catalogue file: `LR_CATALOG_CSV=/path/to/pg_catalog.csv.gz python worker.py`.
+By default there is **one** web process with the background worker inside it (`FW_EMBEDDED_WORKER=1`): it opens and refreshes the catalogue, prepares books and grows the shared library.
+Keep it that way unless you need more: the library, the download queue and the polite pause between downloads live in each process, so more processes mean duplicated memory and more simultaneous downloads from Gutenberg.
 
-## Settings (environment variables)
-
-| Variable | Default | Meaning |
-|---|---|---|
-| `LR_BIND` | `127.0.0.1:8000` | Address Gunicorn listens on. |
-| `LR_WEB_WORKERS` / `LR_WEB_THREADS` | `min(4, CPU cores)` / `4` | Processes and threads per process. |
-| `LR_EMBEDDED_WORKER` | `0` (set by the config) | Web workers must NOT run the background jobs; `worker.py` does. |
-| `LR_SECRET_KEY` | auto (`instance/secret.key`) | Signs tickets. On one machine the file is created once and shared. On several machines set the same value everywhere. |
-| `LR_LIBRARY_TARGET` | `300` | Books to prepare per language in the background; `all` for the whole catalogue (tens of GB). |
-| `LR_SOURCE_MIN_INTERVAL` | `2.0` | Seconds between downloads from Gutenberg, shared by every process. |
-| `LR_MAX_COLD_WAIT` | `12` | Queue length (seconds) beyond which a new pick is swapped for a prepared book. |
+If you do need several processes on one machine: set `FW_EMBEDDED_WORKER=0`, set `WEB_CONCURRENCY`, and run exactly one `python worker.py` beside them. All processes must see the same `instance/` folder.
 
 ## Notices
 
-1. **One machine, one folder.** All processes must see the same `instance/` folder on a local disk. Do not put it on a network drive (SQLite locking). Several machines need a shared database and object storage (see "Next upgrades").
-2. **Never use `--preload`.** Each worker starts its own small background threads (they prepare the books that readers ask for).
-3. **Never run two `worker.py`.** The catalogue refresh and library growth are meant to run once.
-4. **More workers do not mean more load on Gutenberg.** The gap between downloads is a machine-wide file lock, and identical requests are de-duplicated.
-5. **First start after upgrading:** the library layout changed. Delete `instance/ready` (it is only a cache of public texts). The starter books are rebuilt automatically and other books are fetched again when drawn.
-6. **Poll and draw share state.** A reader's progress poll can be answered by any worker: progress lives in `instance/ready/jobs.sqlite`.
-7. **Health checks:** `/healthz` (up), `/api/ocean` (catalogue + library), `/api/shelf/status` (queue, breaker; add header `X-LR-Admin: <LR_ADMIN_TOKEN>` for job details).
-8. **Circuit breaker:** after 6 temporary download failures in a row, new downloads pause for 2 minutes and draws are served from prepared books. `/api/shelf/status` shows `breaker_open`.
-9. **Behind nginx:** proxy to Gunicorn, enable gzip, keep `proxy_read_timeout 30s`, add HTTPS. Static files are served by the app; cache `/static/` for a day in nginx if you like.
-10. **Run on boot (systemd, Linux):** one service for `python worker.py`, one for `gunicorn -c gunicorn.conf.py wsgi:app`, both with the same `WorkingDirectory` and `Environment=LR_SECRET_KEY=...`.
+1. **One machine, one folder.** All processes share `instance/` (catalogue index, library, job progress, secret key, analytics). Use a local disk, not a network drive (SQLite locking). Several machines would need a shared database and object storage: `jobstate.py` and `shelf.py` are the two places to change.
+2. **Never use `--preload`.** Each process starts its own small background threads.
+3. **Never run two `worker.py`.** Catalogue refresh and library growth are meant to run once.
+4. **A disk that is wiped on restart** (Render's free plan) loses the library, the analytics and, unless `FW_SECRET_KEY` is set, the signing key. The bundled catalogue snapshot and starter books make a restart usable at once, but plan for a persistent disk if you want the library and statistics to last.
+5. **Health checks:** `/healthz` (up), `/api/ocean` (catalogue and library), `/api/shelf/status` (queue and circuit breaker; add the header `X-FW-Admin: <FW_ADMIN_TOKEN>` for job details).
+6. **Circuit breaker:** after 6 temporary download failures in a row, new downloads pause for 2 minutes and draws are served from prepared books (and the page says so). `/api/shelf/status` shows `breaker_open`.
+7. **Behind a proxy or CDN:** set `FW_TRUSTED_PROXIES` to the number of proxies, keep `proxy_read_timeout` around 30 s, enable compression and HTTPS there. Static files are served by the app.
+8. **Run on boot (systemd, Linux):** one service for `gunicorn -c gunicorn.conf.py wsgi:app` (and one for `python worker.py` if you split the worker), same `WorkingDirectory`, same `Environment=FW_SECRET_KEY=...`.
 
 ## Quick load test
 
@@ -52,10 +33,5 @@ For a quick local trial with a saved catalogue file: `LR_CATALOG_CSV=/path/to/pg
 brew install hey      # macOS
 hey -z 30s -c 50 -m POST -T application/json -d '{"count":3}' http://127.0.0.1:8000/api/draw
 ```
-Watch `/api/shelf/status`: with a cold library most answers come back as pending picks, and when the queue is long the replies switch to
-prepared books (`shed` in the answer). Re-run after the library has grown to see warm speed. Test 10, 100 and 10,000 simultaneous readers before promising more.
 
-## Known limits and next upgrades
-
-- Each process keeps a small record of every prepared book it has seen; with the library at "all" that is roughly 80 MB per process. Fix when needed: look books up by token in the library index instead of keeping them in memory.
-- Several machines: move `instance/` data to a managed database (jobs, library index), object storage + CDN (books), and a shared analytics store. The modules `jobstate.py` and `shelf.py` are the two places to swap.
+Watch `/api/shelf/status`: with a cold library most answers come back as pending picks, and when the queue is long some replies switch to prepared books (`shed` in the answer). Re-run once the library has grown to see warm speed.

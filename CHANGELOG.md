@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.8 - one name, a clean tree, and thanks to Project Gutenberg
+- **Renamed everywhere.** Settings start with `FW_` (they were `LR_`; an old one is ignored and the app logs a warning naming it), the admin header is `X-FW-Admin`, loggers are `folio_wanderer.*`, the
+  User-Agent is `FolioWanderer/<version>`, the browser's saved-history database and exported-history marker are `folio-wanderer` (a history file exported before the rename still imports),
+  `static/js/roulette.js` is `pick.js`, `#view-roulette` is `#view-reading`. Entries below this one still use the old names, as they were at the time.
+- **Cleaned up.** Removed the old patch files and backups, the empty prototype `passages.json` files, the unused preview catalogue, the old-brand share image and about 40 lines of unused code; `.gitignore`
+  no longer repeats itself and keeps leftovers out; dependencies are held to the tested series; one `VERSION`; `docs/GUNICORN.md` now matches `gunicorn.conf.py`.
+- **Safer defaults.** `FW_ALLOW_PENDING_RIGHTS` is off unless set; `tools/preflight.py` also fails on leftover patch files and old `LR_` settings.
+- **Respect for Project Gutenberg.** New README and `NOTICE.md` (credits, licences, rules to keep), a Thanks section on the About page, a Support Project Gutenberg link in the footer, share-preview tags.
+- `tests/test_brand.py` now also checks that no old name returns, that no leftover files return, and that the README lists exactly the settings the code reads.
+
 ## 1.7 - mirrors first, the main site last
 - **A mismatch fixed:** every book carried the addresses of `dev.gutenberg.org` / `www.gutenberg.org`, and the fetch tried those FIRST, although the docs (and `tools/preflight.py`) said the worker never uses www.
   Downloads now start at the verified mirrors; the main site is a last resort only with `LR_ALLOW_WWW=1`.
