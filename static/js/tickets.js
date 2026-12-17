@@ -50,10 +50,10 @@ export function createTicketPouch({ api, language, batch = 3, lowWater = 2, maxS
     }
   }
 
-  function refill() {
+  function refill(ahead = false) {       // ahead: a quiet top-up nobody is waiting for; the server may send less when it is busy
     if (refilling) return refilling;
     const avoid = [...known()].slice(-20);
-    refilling = api("/api/draw", { language, count: batch, seen: seenBooks, avoid }).then((res) => {
+    refilling = api("/api/draw", { language, count: batch, seen: seenBooks, avoid, ahead }).then((res) => {
       if (res.ok) {
         info.mode = res.mode || info.mode; info.total = res.total ?? info.total;
         if (res.restarted) seenBooks = [];                          // the visitor has met every book: a fresh round
@@ -113,7 +113,7 @@ export function createTicketPouch({ api, language, batch = 3, lowWater = 2, maxS
     /** Call when a ticket has actually been displayed. */
     shown(ticket) {
       current = ticket; rememberBook(ticket.book_token);
-      if (queue.length < lowWater) refill().catch(() => {});     // quiet top-up
+      if (queue.length < lowWater) refill(true).catch(() => {});     // quiet top-up
       const set = passageSet(ticket.book_token); set.add(ticket.token);
       if (set.size > maxSeenPassages) set.delete(set.values().next().value);
       companion = { bookToken: ticket.book_token, promise: null };

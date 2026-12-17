@@ -14,7 +14,7 @@ Coordinator (catalogue_sync.py): pg_catalog.csv.gz -> validate -> Registry -> un
 ## The idea (built to scale)
 The spin is a uniform draw from the WHOLE catalogue: a cheap lookup that any number of stateless web servers can do. The
 expensive part, turning a book into prepared passages, happens once per edition ever, and the result is shared by everyone.
-As the library grows toward the whole catalogue (tens of GB, `LR_LIBRARY_TARGET=all`), almost every spin is a warm, instant
+As the library grows toward the whole catalogue (tens of GB, `FW_LIBRARY_TARGET=all`), almost every spin is a warm, instant
 read from storage, and the librarian shows up mainly for books nobody has opened yet. The courtesy limit toward Gutenberg
 (one download start per 2 s) only governs how fast the library grows, never how many readers it can serve.
 
@@ -23,9 +23,9 @@ read from storage, and the librarian shows up mainly for books nobody has opened
 2. `mode = opening` (no index yet): 503 `catalogue_opening` with the sync's real message and percent; the page shows the cart at once.
 3. `mode = ocean`: three uniform picks. Prepared ones come back as tickets; cold ones as `pending` handles polled via `/api/draw/poll`
    (real stages: queued, fetching with bytes, cleaning, indexing). The librarian shows at once because the wait is certain.
-4. Overload: the original random pick stays a `pending` handle while the wait is bearable. Past `LR_MAX_COLD_WAIT` / `LR_QUEUE_CAP`, or while downloads are
+4. Overload: the original random pick stays a `pending` handle while the wait is bearable. Past `FW_MAX_COLD_WAIT` / `FW_QUEUE_CAP`, or while downloads are
    paused, the pick is served from the ready shelf and flagged (`fallback`, per ticket; `fallback.repeats` when the reader has met every ready book and the
-   oldest-met ones come back). Only reader jobs count toward the wait and `LR_QUEUE_CAP`; library-growing jobs yield to readers and have their own bound.
+   oldest-met ones come back). Only reader jobs count toward the wait and `FW_QUEUE_CAP`; library-growing jobs yield to readers and have their own bound.
    With nothing ready to serve, the answer is a plain 200 `{ok: false, code: "busy"}` with a message and `fallback.kind = "exhausted"`, never a bare 503.
    The original pick is still prepared later, within the background bound.
 5. `mode = starter` only when the catalogue could not be opened at all (said out loud on the page).
@@ -46,4 +46,4 @@ Load-test at 10 / 100 / 10,000 simultaneous readers before claiming more.
 2. **The verified mirror network**: the HTTPS entries of Gutenberg's own list (`MIRRORS`), each with the file layout it serves (`epub`: one UTF-8 file per book, `tree`: the digit tree). The fastest
    healthy mirror goes first (speed is learned from real downloads, `SourceHealth.note_speed`); a host that fails is skipped for the rest of that book and rested after repeated failures; a book
    is called missing only after every mirror answered "not here". `python3 tools/check_mirrors.py` tests them all from the machine you run it on.
-3. **Gutenberg's main site**: only if `LR_ALLOW_WWW=1`, and only after every mirror failed.
+3. **Gutenberg's main site**: only if `FW_ALLOW_WWW=1`, and only after every mirror failed.

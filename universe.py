@@ -20,10 +20,8 @@ import time
 from pathlib import Path
 
 import catalogue_csv
-import source
 
 LANGUAGES = ("en", "fr", "zh")
-LANGUAGE_LABELS = {"en": "English", "fr": "French", "zh": "Chinese"}
 SCHEMA_VERSION = 4
 CREATE_SQL = """
     CREATE TABLE books (lang TEXT NOT NULL, n INTEGER NOT NULL, book_id TEXT NOT NULL, gid INTEGER, title TEXT, author TEXT,
@@ -235,10 +233,6 @@ class Universe:
 
     def count(self, language):
         return self.counts.get(language, 0)
-
-    @property
-    def is_partial_snapshot(self):
-        return self.partial
 
     # ---- reading -----------------------------------------------------------------------------
     _COLUMNS = "lang, n, book_id, gid, title, author, genres, provider, rights, extra, text_url"

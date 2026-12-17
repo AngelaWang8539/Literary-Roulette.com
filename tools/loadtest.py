@@ -38,7 +38,7 @@ def pct(values, q):
 
 
 def run(readers=100, spins=4, catalogue=2000, cold_ms=30, queue_cap=40, workers=3, min_interval=0.02, seed=1, poll_ms=20, patience=6.0, warm=0):
-    os.environ["LR_RATE_API"] = "0"          # every simulated reader shares one address: the per-visitor limiter would throttle the test itself
+    os.environ["FW_RATE_API"] = "0"          # every simulated reader shares one address: the per-visitor limiter would throttle the test itself
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         csv = write_catalog_csv(tmp / "c.csv.gz", en=catalogue, fr=30, zh=20)
@@ -124,7 +124,7 @@ def run(readers=100, spins=4, catalogue=2000, cold_ms=30, queue_cap=40, workers=
             time.sleep(0.05)
         stop.set(); rt.worker.stop()
 
-        snapshot = app.extensions["lr_metrics"].snapshot()["counts"]
+        snapshot = app.extensions["fw_metrics"].snapshot()["counts"]
         draws = max(1, snapshot.get("draws", 0))
         report = {
             "readers": readers, "spins_each": spins, "lake_before": warmed, "catalogue": catalogue, "seconds": round(elapsed, 2),

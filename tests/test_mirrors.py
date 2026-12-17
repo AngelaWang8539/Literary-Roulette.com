@@ -13,7 +13,7 @@ BOOK = {"language": "en", "gutenberg_id": 12345,
 
 
 def env(**kw):
-    return mock.patch.dict(os.environ, {"LR_MIRROR_BASES": "", "LR_ALLOW_WWW": "", **kw})
+    return mock.patch.dict(os.environ, {"FW_MIRROR_BASES": "", "FW_ALLOW_WWW": "", **kw})
 
 
 class MirrorTableTests(unittest.TestCase):
@@ -43,17 +43,17 @@ class MirrorTableTests(unittest.TestCase):
         with env():
             self.assertFalse([u for u in source.mirror_urls(12345, BOOK["text_urls"]) if "www." in u or "dev." in u])
             self.assertNotIn("www.gutenberg.org", source.source_hosts())
-        with env(LR_ALLOW_WWW="1"):
+        with env(FW_ALLOW_WWW="1"):
             urls = source.mirror_urls(12345, BOOK["text_urls"])
             self.assertEqual(urls[-1], "https://www.gutenberg.org/cache/epub/12345/pg12345.txt")
             self.assertTrue(all("gutenberg.org/" not in u or "pglaf" in u for u in urls[:-3]))          # every mirror address comes before the main site
             self.assertIn("www.gutenberg.org", source.source_hosts())
 
     def test_added_mirrors_must_be_https_and_can_name_their_layout(self):
-        with env(LR_MIRROR_BASES="https://m.example.org/pg, http://insecure.example/x, epub:https://e.example.net/gen/, https://user:pw@bad.example/x, ftp://f.example/y"):
+        with env(FW_MIRROR_BASES="https://m.example.org/pg, http://insecure.example/x, epub:https://e.example.net/gen/, https://user:pw@bad.example/x, ftp://f.example/y"):
             added = [m for m in source.verified_mirrors() if m not in source.MIRRORS]
         self.assertEqual([(m.base, m.layout) for m in added], [("https://m.example.org/pg", "tree"), ("https://e.example.net/gen", "epub")])
-        with env(LR_MIRROR_BASES="epub:https://e.example.net/gen"):
+        with env(FW_MIRROR_BASES="epub:https://e.example.net/gen"):
             self.assertIn("https://e.example.net/gen/12345/pg12345.txt", source.mirror_urls(12345))
             self.assertTrue(source.trusted_url("https://e.example.net/gen/12345/pg12345.txt"))
         with env():
@@ -117,7 +117,7 @@ class FetchFlowTests(unittest.TestCase):
             tried, error = self.run_fetch(behaviour)
             self.assertIsInstance(error, source.PermanentSourceError)
             self.assertFalse([u for u in tried if "www." in u or "dev." in u])
-        with env(LR_ALLOW_WWW="1"):
+        with env(FW_ALLOW_WWW="1"):
             tried, text = self.run_fetch(behaviour)
             self.assertGreater(len(text), 500)
             self.assertEqual(tried[-1].split("/")[2], "dev.gutenberg.org")          # the catalogue's own address, after all five mirror addresses

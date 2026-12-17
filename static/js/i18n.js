@@ -10,7 +10,7 @@
 (function () {
   "use strict";
 
-  const STORE_KEY = "lr_ui_lang";
+  const STORE_KEY = "fw_ui_lang";
   const HTML_LANG = { en: "en", zh: "zh-Hans", fr: "fr" };
   // Never touch reading material or book data, only interface text.
   const SKIP = "script, style, textarea, #passage-text, .preview, .description, [translate='no']";
@@ -30,10 +30,11 @@
     ["Made by {name}.", "制作者：{name}。", "Réalisé par {name}."],
     ["How it works", "运作方式", "Comment ça marche"],
     ["Content rights", "内容版权", "Droits sur les contenus"],
+    ["Support Project Gutenberg", "支持古腾堡计划", "Soutenir le Projet Gutenberg"],
     ["Privacy", "隐私", "Confidentialité"],
     ["Rights and content contact: {contact}", "版权与内容联系方式：{contact}", "Contact pour les droits et contenus : {contact}"],
 
-    // ---- roulette page ----
+    // ---- reading page ----
     ["Your browser is blocking local storage (private browsing?). History, saved books and uploads will only last until you close this tab.",
       "你的浏览器阻止了本地存储（是否处于隐私浏览模式？）。历史记录、收藏的书和上传内容只会保留到你关闭此标签页为止。",
       "Votre navigateur bloque le stockage local (navigation privée ?). L’historique, les livres enregistrés et les fichiers téléversés ne seront conservés que jusqu’à la fermeture de cet onglet."],
@@ -380,7 +381,7 @@
     document.documentElement.lang = HTML_LANG[code];
     if (persist !== false) { try { localStorage.setItem(STORE_KEY, code); } catch (e) { /* private mode */ } }
     walk(document.body);
-    document.dispatchEvent(new CustomEvent("lr:langchange", { detail: { lang: code } }));
+    document.dispatchEvent(new CustomEvent("fw:langchange", { detail: { lang: code } }));
   }
 
   // ---------- follow the language selector ----------
@@ -421,7 +422,7 @@
     window[name] = (msg) => original(translate(String(msg), lang));
   }
 
-  window.LR_I18N = { t: (s) => translate(s, lang), setLang, getLang: () => lang };
+  window.FW_I18N = { t: (s) => translate(s, lang), setLang, getLang: () => lang };
 
   let saved = "en";
   try { saved = localStorage.getItem(STORE_KEY) || "en"; } catch (e) { /* ignore */ }

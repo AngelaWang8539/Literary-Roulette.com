@@ -14,7 +14,6 @@ import hashlib
 import json
 import logging
 import os
-import shutil
 import threading
 import time
 from pathlib import Path
@@ -22,7 +21,7 @@ from pathlib import Path
 import catalogue_csv
 import universe as universe_mod
 
-log = logging.getLogger("literary_roulette.catalogue")
+log = logging.getLogger("folio_wanderer.catalogue")
 STALE_LOCK_SECONDS = 30 * 60
 
 
@@ -121,7 +120,7 @@ class CatalogueSync:
         return counts
 
     def rebuild_in_background(self):
-        threading.Thread(target=self._safe_rebuild, name="lr-rebuild", daemon=True).start()
+        threading.Thread(target=self._safe_rebuild, name="fw-rebuild", daemon=True).start()
 
     def _safe_rebuild(self):
         try:
@@ -190,7 +189,7 @@ class CatalogueSync:
     def start(self):
         if self._thread:
             return
-        self._thread = threading.Thread(target=self._loop, name="lr-catalogue-sync", daemon=True)
+        self._thread = threading.Thread(target=self._loop, name="fw-catalogue-sync", daemon=True)
         self._thread.start()
 
     def stop(self):

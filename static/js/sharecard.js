@@ -5,8 +5,8 @@ const EXCERPT_CHARS = 330;
 const C = { bg: "#F7F3EA", card: "#FBF9F3", line: "#DDD6C6", navy: "#1F2A44", grey: "#6B6A66", gold: "#E4A62F", white: "#FFFFFF" };
 const TONES = { gold: { bg: "#F6E7C1", border: "#E5A92E", icon: "#E7A93A" }, green: { bg: "#DCEBDD", border: "#5E9467", icon: "#6FAE7A" }, navy: { bg: "#DFE4F0", border: "#6F7FA8", icon: "#8EA0CF" } };
 const TIER_LOOK = { jackpot: ["star", "gold"], lucky: ["spark", "gold"], discovery: ["spark", "green"], "hidden-gem": ["gem", "navy"] };
-const SANS = "'LR Poppins', system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Noto Sans CJK SC', sans-serif";
-const SERIF = "'LR Lora', Georgia, 'Times New Roman', 'PingFang SC', 'Noto Serif CJK SC', serif";
+const SANS = "'FW Poppins', system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Noto Sans CJK SC', sans-serif";
+const SERIF = "'FW Lora', Georgia, 'Times New Roman', 'PingFang SC', 'Noto Serif CJK SC', serif";
 
 // Every number below comes from the two design files (canvas pixels).
 export const LAYOUT = {
@@ -82,9 +82,9 @@ export function wrapLines(measure, text, maxWidth, maxLines = Infinity) {
 }
 
 
-const FONT_FILES = [["LR Poppins", 400, "poppins-latin-400-normal.woff2"], ["LR Poppins", 500, "poppins-latin-500-normal.woff2"],
-  ["LR Poppins", 600, "poppins-latin-600-normal.woff2"], ["LR Poppins", 700, "poppins-latin-700-normal.woff2"],
-  ["LR Lora", 400, "lora-latin-400-normal.woff2"], ["LR Lora", 700, "lora-latin-700-normal.woff2"]];
+const FONT_FILES = [["FW Poppins", 400, "poppins-latin-400-normal.woff2"], ["FW Poppins", 500, "poppins-latin-500-normal.woff2"],
+  ["FW Poppins", 600, "poppins-latin-600-normal.woff2"], ["FW Poppins", 700, "poppins-latin-700-normal.woff2"],
+  ["FW Lora", 400, "lora-latin-400-normal.woff2"], ["FW Lora", 700, "lora-latin-700-normal.woff2"]];
 let fontsReady = null;
 /** Load the card fonts once, only when someone makes a card. If anything fails the card uses system fonts. */
 function loadFonts(doc) {

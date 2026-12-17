@@ -13,7 +13,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import app as _app  # noqa: E402
 
-_ROOT = Path(tempfile.mkdtemp(prefix="lr-tests-"))
+_ROOT = Path(tempfile.mkdtemp(prefix="fw-tests-"))
 atexit.register(shutil.rmtree, _ROOT, True)
 _real_create_app = _app.create_app
 

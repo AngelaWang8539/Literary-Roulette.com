@@ -76,11 +76,6 @@ def parse_top_page(html):
     return {key: {gid: rank for rank, (gid, _c) in enumerate(entries, start=1)} for key, entries in _parse(html).items()}
 
 
-def parse_top_counts(html):
-    """{'month': {gutenberg_id: visible download count or None}, ...} - the number shown beside each title, when there is one."""
-    return {key: dict(entries) for key, entries in _parse(html).items()}
-
-
 def deep_payload(language, rank, total, top_percent, downloads, observed_at, *, gid=None):
     """The percentile badge for one book, from a COMPLETE per-language population (registry.percentile). Texts in en / fr / zh."""
     pct, total, rank, downloads = max(1, int(top_percent or 100)), int(total or 0), int(rank or 0), int(downloads or 0)

@@ -15,6 +15,7 @@ import catalogue_csv
 import draw
 import prep
 import segment
+import fetchguard
 import source
 import tickets
 from app import create_app
@@ -93,7 +94,7 @@ class ShelfTests(unittest.TestCase):
         self.assertEqual(other.ids("en"), ()); self.assertEqual(s.ids("en"), ())          # ...and it is forgotten so it can be rebuilt
 
     def test_other_process_changes_are_picked_up(self):
-        a, b = ReadyShelf(self.tmp.name, scan_interval=0), ReadyShelf(self.tmp.name, scan_interval=0)
+        a, b = ReadyShelf(self.tmp.name), ReadyShelf(self.tmp.name)
         a.publish("fr", "z", ["bonjour"], edition_key="e", content_hash="c" * 64, segment_version="v1")
         self.assertTrue(b.refresh_if_changed()); self.assertEqual(b.ids("fr"), ("z",))
 
@@ -686,7 +687,7 @@ class HardeningTests(OceanBase):
 
     def test_the_download_gap_is_shared_by_every_process(self):
         import threading
-        gate_a = source.SharedRateGate(Path(self.tmp.name) / ".g", 0.15); gate_b = source.SharedRateGate(Path(self.tmp.name) / ".g", 0.15)
+        gate_a = fetchguard.SharedRateGate(Path(self.tmp.name) / ".g", 0.15); gate_b = fetchguard.SharedRateGate(Path(self.tmp.name) / ".g", 0.15)
         stamps = []
         def hit(gate):
             for _ in range(3):
@@ -823,7 +824,7 @@ class SecretKeyTests(unittest.TestCase):
     def test_workers_starting_at_the_same_moment_get_the_same_key(self):
         import threading, runtime
         d = Path(tempfile.mkdtemp()); keys = []
-        os.environ.pop("LR_SECRET_KEY", None)
+        os.environ.pop("FW_SECRET_KEY", None)
         ts = [threading.Thread(target=lambda: keys.append(runtime.load_secret(d))) for _ in range(12)]
         [t.start() for t in ts]; [t.join() for t in ts]
         self.assertEqual(len(set(keys)), 1); self.assertEqual(len(keys), 12)

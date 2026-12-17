@@ -192,7 +192,7 @@ html:lang(fr) .btn.is-slow .label::after { content: " (chargement)"; }
   /* Language selector gets its own row under the header */
   .language-bar { justify-content: flex-start; }
 
-  /* Roulette screen: reading area fills the screen, actions right below it */
+  /* Reading screen: reading area fills the screen, actions right below it */
   main { padding-bottom: 1rem; }
   .intro, .panel-sub, .panel h2, .journey-title, .journey, .flourish { display: none; }
   .stage { gap: .75rem; }
@@ -265,8 +265,8 @@ a { color: var(--ink); }
 .language-choice.is-planned { background: var(--panel); }
 
 /* a moving bar while a download has not said how big it is (never a stuck, invented percentage) */
-.librarian .bar.indet i { width: 35%; animation: lr-indet 1.3s ease-in-out infinite alternate; }
-@keyframes lr-indet { from { margin-left: 0; } to { margin-left: 65%; } }
+.librarian .bar.indet i { width: 35%; animation: fw-indet 1.3s ease-in-out infinite alternate; }
+@keyframes fw-indet { from { margin-left: 0; } to { margin-left: 65%; } }
 @media (prefers-reduced-motion: reduce) { .librarian .bar.indet i { animation: none; margin-left: 32%; } }
 
 /* two labels for one button: the long one on computers, the short one in the phone tray (see mobile.css) */

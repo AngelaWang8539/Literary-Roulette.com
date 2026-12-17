@@ -1,6 +1,6 @@
 # The Book Registry
 
-One place that says **which books exist, who may be shown, and where each fact came from**. The roulette never reads it per spin:
+One place that says **which books exist, who may be shown, and where each fact came from**. The draw never reads it per spin:
 `universe.py` builds a small random index from it, and only the (small) set of books that are *not* eligible is consulted while drawing.
 
 ## Identity and the three separate gates
@@ -32,9 +32,9 @@ author TXT --> intake checks --> private store + PENDING row --> (review) approv
 ## Popularity: what is said, and what is not
 
 * **Top 100** (Gutenberg's own list, last 30 days) is a trend signal: top 10 = jackpot, rest = lucky.
-* **Gutendex `download_count`** is stored per book with the date it was observed. A lone count is shown only as a labelled fact. A **percentile** (top 1% / 10% / bottom 10%) exists only when *every* eligible book of that language has a fresh observation (a value or an explicit "not found"): run `LR_GUTENDEX_CENSUS=fr,zh` (minutes) or `1` (all languages; English takes hours) until the Registry Center shows the language as complete. Until then every French / Chinese book honestly shows "off the beaten shelf": Gutenberg's top-100 list is global and almost entirely English, so no French or Chinese title is on it.
+* **Gutendex `download_count`** is stored per book with the date it was observed. A lone count is shown only as a labelled fact. A **percentile** (top 1% / 10% / bottom 10%) exists only when *every* eligible book of that language has a fresh observation (a value or an explicit "not found"): run `FW_GUTENDEX_CENSUS=fr,zh` (minutes) or `1` (all languages; English takes hours) until the Registry Center shows the language as complete. Until then every French / Chinese book honestly shows "off the beaten shelf": Gutenberg's top-100 list is global and almost entirely English, so no French or Chinese title is on it.
 * Unknown stays unknown (`NULL`): never zero, never "least popular". Not being in the top 100 only ever says "not in the top 100".
-* Not built yet: Folio Wanderer's own reader-interest metrics (the tables already take `provider = 'literary_roulette'`).
+* Not built yet: Folio Wanderer's own reader-interest metrics (the tables already take `provider = 'folio_wanderer'`).
 
 ## Author TXT: the order of things
 
@@ -49,4 +49,4 @@ Today: `instance/registry.sqlite` (SQLite, WAL). On a host whose disk is thrown 
 
 ## Provider guards
 
-`fetchguard.py` wraps Gutenberg (catalogue, top lists) and Gutendex. Set `LR_CONTACT_EMAIL`. Circuit state and per-provider results are in the Registry Center -> Sources & Sync. Book-text downloads keep their own worker-side retry rules (`prep.py`) and now also honour Retry-After, cap the size and re-check redirects.
+`fetchguard.py` wraps Gutenberg (catalogue, top lists) and Gutendex. Set `FW_CONTACT_EMAIL`. Circuit state and per-provider results are in the Registry Center -> Sources & Sync. Book-text downloads keep their own worker-side retry rules (`prep.py`) and now also honour Retry-After, cap the size and re-check redirects.

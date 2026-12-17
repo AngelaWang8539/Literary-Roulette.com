@@ -266,8 +266,8 @@ class FetchGuardTests(unittest.TestCase):
         with self.assertRaisesRegex(fetchguard.PermanentFetchError, "not allowed"): g.get("https://gutendex.com/books")
 
     def test_the_user_agent_names_a_contact_when_configured(self):
-        self.assertIn("(+https://example.org, ops@example.org)", fetchguard.user_agent({"LR_CONTACT_EMAIL": "ops@example.org", "LR_SITE_URL": "https://example.org"}))
-        g, calls, _ = guard_with([Resp()], ua=fetchguard.user_agent({"LR_CONTACT_EMAIL": "ops@example.org", "LR_SITE_URL": "https://example.org"}))
+        self.assertIn("(+https://example.org, ops@example.org)", fetchguard.user_agent({"FW_CONTACT_EMAIL": "ops@example.org", "FW_SITE_URL": "https://example.org"}))
+        g, calls, _ = guard_with([Resp()], ua=fetchguard.user_agent({"FW_CONTACT_EMAIL": "ops@example.org", "FW_SITE_URL": "https://example.org"}))
         g.get("https://gutendex.com/books"); self.assertIn("ops@example.org", calls[0][1])
 
     def test_size_and_content_type_limits(self):
@@ -465,7 +465,7 @@ class DrawRuleTests(core.OceanBase):
 
     def test_metrics_count_draws_and_time_requests(self):
         for _ in range(3): self.post("/api/draw", count=3)
-        snap = self.app.extensions["lr_metrics"].snapshot()
+        snap = self.app.extensions["fw_metrics"].snapshot()
         self.assertEqual(snap["counts"]["draws"], 3); self.assertEqual(snap["latency"]["draw"]["n"], 3)
         self.assertGreaterEqual(snap["latency"]["draw"]["p95_ms"], snap["latency"]["draw"]["p50_ms"])
 
@@ -761,10 +761,10 @@ class AdminTests(core.OceanBase):
         self.app.config["ADMIN_TOKEN"] = self.TOKEN
 
     def get(self, path, token=TOKEN):
-        return self.client.get(path, headers={"X-LR-Admin": token} if token is not None else {})
+        return self.client.get(path, headers={"X-FW-Admin": token} if token is not None else {})
 
     def act(self, path, token=TOKEN, **body):
-        return self.client.post(path, json=body, headers={"X-LR-Admin": token})
+        return self.client.post(path, json=body, headers={"X-FW-Admin": token})
 
     def test_everything_is_closed_without_a_configured_token_and_without_the_right_one(self):
         self.app.config["ADMIN_TOKEN"] = None
@@ -801,7 +801,7 @@ class AdminTests(core.OceanBase):
         res = self.act(f"/api/admin/registry/books/{bid}/pool", status="active").get_json()
         self.assertTrue(res["rebuild"])
         for t in threading.enumerate():                                                                # the rebuild runs in the background
-            if t.name == "lr-rebuild": t.join(20)
+            if t.name == "fw-rebuild": t.join(20)
         self.rt.universe.reload(force=True)
         self.assertNotEqual(self.rt.universe_path.stat().st_mtime_ns, stamp)                          # the index really was rebuilt
         self.assertNotIn(bid, self.rt.universe.ineligible); self.assertIsNotNone(self.rt.universe.get_by_id("en", bid))
@@ -828,7 +828,7 @@ class AdminTests(core.OceanBase):
         import hardening
         from flask import Flask
         app = Flask(__name__); app.config["MAX_CONTENT_LENGTH"] = 1024
-        hardening.apply(app, env={"LR_RATE_ADMIN": "3"})
+        hardening.apply(app, env={"FW_RATE_ADMIN": "3"})
         app.add_url_rule("/api/admin/x", "x", lambda: "ok"); app.add_url_rule("/api/y", "y", lambda: "ok")
         c = app.test_client()
         self.assertEqual([c.get("/api/admin/x").status_code for _ in range(5)], [200, 200, 200, 429, 429])
@@ -838,9 +838,9 @@ class AdminTests(core.OceanBase):
 class CensusSettingTests(unittest.TestCase):
     def runtime_with(self, value):
         import os
-        old = os.environ.get("LR_GUTENDEX_CENSUS")
-        if value is None: os.environ.pop("LR_GUTENDEX_CENSUS", None)
-        else: os.environ["LR_GUTENDEX_CENSUS"] = value
+        old = os.environ.get("FW_GUTENDEX_CENSUS")
+        if value is None: os.environ.pop("FW_GUTENDEX_CENSUS", None)
+        else: os.environ["FW_GUTENDEX_CENSUS"] = value
         try:
             with tempfile.TemporaryDirectory() as tmp:
                 from app import create_app
@@ -848,7 +848,7 @@ class CensusSettingTests(unittest.TestCase):
                 g = app.runtime.gutendex
                 return g.census, g.census_languages, g.per_run, g.interval
         finally:
-            os.environ.pop("LR_GUTENDEX_CENSUS", None) if old is None else os.environ.__setitem__("LR_GUTENDEX_CENSUS", old)
+            os.environ.pop("FW_GUTENDEX_CENSUS", None) if old is None else os.environ.__setitem__("FW_GUTENDEX_CENSUS", old)
 
     def test_the_census_setting_forms(self):
         self.assertEqual(self.runtime_with(None)[:2], (False, None))
@@ -865,8 +865,8 @@ class SecretKeyWarningTests(unittest.TestCase):
         from flask import Flask
         app = Flask(__name__)
         with self.assertLogs(app.logger, "WARNING") as logs:
-            hardening.apply(app, env={"LR_PRODUCTION": "1"})
-        self.assertIn("LR_SECRET_KEY", logs.output[0])
+            hardening.apply(app, env={"FW_PRODUCTION": "1"})
+        self.assertIn("FW_SECRET_KEY", logs.output[0])
 
 
 if __name__ == "__main__":
@@ -879,11 +879,11 @@ class LoadGateTests(unittest.TestCase):
     def check(self, readers, spins, warm):
         import os
         from tools import loadtest
-        before = os.environ.get("LR_RATE_API")
+        before = os.environ.get("FW_RATE_API")
         try:
             report = loadtest.run(readers=readers, spins=spins, catalogue=600, cold_ms=5, queue_cap=20, warm=warm, patience=4.0)
         finally:
-            os.environ.pop("LR_RATE_API", None) if before is None else os.environ.__setitem__("LR_RATE_API", before)
+            os.environ.pop("FW_RATE_API", None) if before is None else os.environ.__setitem__("FW_RATE_API", before)
         self.assertTrue(report["passed"], report["gates"])
         self.assertEqual(report["errors"], [])
         self.assertLessEqual(report["queue_depth"]["max"], 20 + 3 + 2)
@@ -941,9 +941,9 @@ class SchedulingTests(core.OceanBase):
     def test_the_background_slot_is_a_setting(self):
         from runtime import settings_from_env
         import os
-        os.environ["LR_BACKGROUND_SLOTS"] = "2"
+        os.environ["FW_BACKGROUND_SLOTS"] = "2"
         try: self.assertEqual(settings_from_env().background_slots, 2)
-        finally: del os.environ["LR_BACKGROUND_SLOTS"]
+        finally: del os.environ["FW_BACKGROUND_SLOTS"]
 
 
 class UiAdjustmentTests(unittest.TestCase):
@@ -959,7 +959,7 @@ class UiAdjustmentTests(unittest.TestCase):
         css = self.read("static/mobile.css")
         self.assertRegex(css, r"#book-details \{ order: 2; \}")
         self.assertRegex(css, r"\.stage \{ order: 1;")
-        self.assertRegex(css, r"#view-roulette \.banner \{ order: 3;")                     # notices stay last
+        self.assertRegex(css, r"#view-reading \.banner \{ order: 3;")                     # notices stay last
 
     def test_no_excerpt_and_no_empty_row_above_the_title(self):
         html = self.read("templates/index.html")

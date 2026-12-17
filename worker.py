@@ -1,7 +1,7 @@
 """Stand-alone background worker: opens/refreshes the catalogue and grows the shared library.
 
 Use it when you run more than one web process (e.g. Gunicorn with several workers). Start the web app with
-LR_EMBEDDED_WORKER=0, then run once:
+FW_EMBEDDED_WORKER=0, then run once:
 
     python worker.py
 

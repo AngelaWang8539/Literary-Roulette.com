@@ -41,9 +41,9 @@ class IdnaCodecTests(unittest.TestCase):
         _forget_cached_codecs()
         with self.assertRaises(LookupError):
             "a.com".encode("idna")
-        with self.assertLogs("literary_roulette.runtime", "ERROR"):
+        with self.assertLogs("folio_wanderer.runtime", "ERROR"):
             self.assertFalse(runtime.ensure_idna_codec())      # logs the real reason, then repairs
-        self.assertEqual("literaryroulette-com.onrender.com".encode("idna").decode("ascii"), "literaryroulette-com.onrender.com")
+        self.assertEqual("folio-wanderer.onrender.com".encode("idna").decode("ascii"), "folio-wanderer.onrender.com")
         self.assertEqual(b"x.org".decode("idna"), "x.org")
         with self.assertRaises(UnicodeError):
             "bücher.example".encode("idna")                     # the stand-in is ASCII-only and says so
@@ -61,7 +61,7 @@ class RegistryBusyTests(ReliabilityBase):
         self.rt.registry.mark_text = locked
         try:
             w.enqueue(prep.COLD, "en", record, 0)
-            with self.assertLogs("literary_roulette.prep", "WARNING") as logs:
+            with self.assertLogs("folio_wanderer.prep", "WARNING") as logs:
                 w.run_pending()
         finally:
             self.rt.registry.mark_text = real
@@ -78,7 +78,7 @@ if __name__ == "__main__":
 
 class StarterBooksAreClearedTests(unittest.TestCase):
     """The curated starter books are all Project Gutenberg editions, the same source as the whole catalogue. A strict launch
-    (LR_ALLOW_PENDING_RIGHTS=0) hides every book whose rights are not cleared, so none of them may be left 'pending_verification'."""
+    (FW_ALLOW_PENDING_RIGHTS=0) hides every book whose rights are not cleared, so none of them may be left 'pending_verification'."""
 
     def test_every_shipped_starter_book_has_a_cleared_rights_status(self):
         import json

@@ -35,6 +35,8 @@ except Exception:
     tracked = []
 bad = [t for t in tracked if re.search(r"(^|/)(instance/|secret\.key$|\.env$)|\.(sqlite3?|db|pem)$", t) and not t.endswith("universe_seed.sqlite")]
 report("FAIL" if bad else "PASS", f"already tracked by git (remove with git rm --cached): {bad[:5]}" if bad else "no private files are tracked by git")
+junk = [t for t in tracked if re.search(r"\.(bak|orig|rej|patch)$|\.pre-|\.before-", t)]
+report("FAIL" if junk else "PASS", f"leftover patch/backup files are tracked by git: {junk[:5]}" if junk else "no leftover patch or backup files are tracked")
 for p in files:
     mb = p.stat().st_size / 1e6
     if mb >= 100:
@@ -60,10 +62,12 @@ if books.exists():
 
 # 3. launch settings (environment of THIS shell: run it on the server with the real values)
 env = os.environ
-for var, why in [("LR_PRODUCTION", "must be 1"), ("LR_TRUSTED_PROXIES", "1 when behind one proxy"), ("LR_CONTACT_EMAIL", "goes in the User-Agent, keeps Gutenberg friendly")]:
+for var, why in [("FW_PRODUCTION", "must be 1"), ("FW_TRUSTED_PROXIES", "1 when behind one proxy"), ("FW_CONTACT_EMAIL", "goes in the User-Agent, keeps Gutenberg friendly")]:
     report("PASS" if env.get(var) else "WARN", f"{var} {'is set' if env.get(var) else 'is not set here (set it on the host: ' + why + ')'}")
-key = env.get("LR_SECRET_KEY", "")
-report("PASS" if len(key) >= 32 else "WARN", "LR_SECRET_KEY is set (32+ chars)" if len(key) >= 32 else "LR_SECRET_KEY not set/short: a key file in instance/ will be used (fine on one machine)")
-report("PASS" if env.get("LR_ALLOW_WWW") != "1" else "WARN", "worker does not use www.gutenberg.org" if env.get("LR_ALLOW_WWW") != "1" else "LR_ALLOW_WWW=1: the worker may use www.gutenberg.org (against Gutenberg's robot policy)")
+old = sorted(k for k in env if k.startswith("LR_"))
+report("FAIL" if old else "PASS", f"old LR_ settings are still set and ignored (rename them to FW_): {old}" if old else "no old LR_ settings")
+key = env.get("FW_SECRET_KEY", "")
+report("PASS" if len(key) >= 32 else "WARN", "FW_SECRET_KEY is set (32+ chars)" if len(key) >= 32 else "FW_SECRET_KEY not set/short: a key file in instance/ will be used (fine on one machine)")
+report("PASS" if env.get("FW_ALLOW_WWW") != "1" else "WARN", "worker does not use www.gutenberg.org" if env.get("FW_ALLOW_WWW") != "1" else "FW_ALLOW_WWW=1: the worker may use www.gutenberg.org (against Gutenberg's robot policy)")
 print("\n" + ("NOT READY" if "FAIL" in results else "No blockers") + f": {results.count('FAIL')} fail, {results.count('WARN')} warn")
 sys.exit(1 if "FAIL" in results else 0)

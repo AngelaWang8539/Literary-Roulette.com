@@ -24,20 +24,20 @@ class Hardening(unittest.TestCase):
         self.assertNotIn("Strict-Transport-Security", r.headers)
 
     def test_csp_modes(self):
-        self.assertIn("Content-Security-Policy", make({"LR_CSP": "enforce"}).test_client().get("/").headers)
-        self.assertNotIn("Content-Security-Policy-Report-Only", make({"LR_CSP": "off"}).test_client().get("/").headers)
+        self.assertIn("Content-Security-Policy", make({"FW_CSP": "enforce"}).test_client().get("/").headers)
+        self.assertNotIn("Content-Security-Policy-Report-Only", make({"FW_CSP": "off"}).test_client().get("/").headers)
 
     def test_hsts_only_on_https_in_production(self):
-        c = make({"LR_PRODUCTION": "1"}).test_client()
+        c = make({"FW_PRODUCTION": "1"}).test_client()
         self.assertNotIn("Strict-Transport-Security", c.get("/").headers)
         self.assertIn("Strict-Transport-Security", c.get("/", base_url="https://x.test").headers)
 
     def test_cookie_flags(self):
-        self.assertTrue(make({"LR_PRODUCTION": "1"}).config["SESSION_COOKIE_SECURE"])
+        self.assertTrue(make({"FW_PRODUCTION": "1"}).config["SESSION_COOKIE_SECURE"])
         a = make(); self.assertFalse(a.config["SESSION_COOKIE_SECURE"]); self.assertEqual(a.config["SESSION_COOKIE_SAMESITE"], "Lax")
 
     def test_rate_limit_events_and_isolation(self):
-        c = make({"LR_RATE_EVENT": "3", "LR_RATE_API": "100"}).test_client()
+        c = make({"FW_RATE_EVENT": "3", "FW_RATE_API": "100"}).test_client()
         codes = [c.post("/api/event", json={}).status_code for _ in range(5)]
         self.assertEqual(codes, [200, 200, 200, 429, 429])
         r = c.post("/api/event", json={}); self.assertEqual(r.get_json()["code"], "rate_limited"); self.assertIn("Retry-After", r.headers)
@@ -45,7 +45,7 @@ class Hardening(unittest.TestCase):
         self.assertEqual(c.get("/").status_code, 200)                  # pages are never limited
 
     def test_rate_limit_off(self):
-        c = make({"LR_RATE_EVENT": "0"}).test_client()
+        c = make({"FW_RATE_EVENT": "0"}).test_client()
         self.assertTrue(all(c.post("/api/event", json={}).status_code == 200 for _ in range(50)))
 
     def test_body_cap(self):

@@ -3,7 +3,7 @@
 import { createLibrary, idbAdapter, memoryAdapter } from "./storage.js";
 import { readEbook, UploadError } from "./ebook.js";
 import { splitPassages } from "./chunker.js";
-import * as roulette from "./roulette.js";
+import * as picker from "./pick.js";
 import * as Librarian from "./librarian.js";
 import { createTicketPouch } from "./tickets.js";
 import { createActionGate } from "./actiongate.js";
@@ -335,21 +335,21 @@ async function startUploads() {
   await loadUploads();
   if (!S.up.books.length) { setStatus("You have not uploaded any books yet.", "error"); return false; }
   S.up.seenP = new Map(); S.up.seenB = new Set(); S.up.revealed = null;
-  const { bookId, index } = roulette.pickFirst(S.up.books);
+  const { bookId, index } = picker.pickFirst(S.up.books);
   S.up.seenB.add(bookId); showUp(bookId, index);
   setStatus("Passage loaded from your uploaded books."); return true;
 }
 function anotherUp() {
-  const { bookId, index } = S.up.cur, idx = roulette.pickOtherPassage(upBook(bookId), index, seenSet(bookId));
+  const { bookId, index } = S.up.cur, idx = picker.pickOtherPassage(upBook(bookId), index, seenSet(bookId));
   if (idx === null) return setStatus("This book has only one passage, so there is no other to show. You can still reveal it or spin another book.", "note");
   showUp(bookId, idx); setStatus("New passage from the same book.");
 }
 function spinUp() {
-  const pick = roulette.pickOtherBook(S.up.books, S.up.cur.bookId, S.up.seenB);
+  const pick = picker.pickOtherBook(S.up.books, S.up.cur.bookId, S.up.seenB);
   if (!pick) return setStatus("You have only uploaded one book, so there is nothing else to spin to.", "note");
   if (pick.restarted) { S.up.seenB = new Set(); S.up.seenP = new Map(); }
   S.up.seenB.add(pick.bookId); S.up.revealed = null;
-  showUp(pick.bookId, roulette.pickInBook(upBook(pick.bookId), seenSet(pick.bookId)));
+  showUp(pick.bookId, picker.pickInBook(upBook(pick.bookId), seenSet(pick.bookId)));
   setStatus(pick.restarted ? "You have now met every uploaded book once. Starting a fresh round." : "A different book, hidden again. Read on.");
 }
 
@@ -567,7 +567,7 @@ document.querySelectorAll("input[name=source]").forEach((r) => r.addEventListene
 }));
 
 // ---------- views ----------
-const VIEWS = { "": "view-roulette", "#history": "view-history", "#saved": "view-saved", "#upload": "view-upload" };
+const VIEWS = { "": "view-reading", "#history": "view-history", "#saved": "view-saved", "#upload": "view-upload" };
 function route() {
   const h = location.hash in VIEWS ? location.hash : "";
   for (const id of Object.values(VIEWS)) $(id).hidden = id !== VIEWS[h];

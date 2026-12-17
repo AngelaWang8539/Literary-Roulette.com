@@ -1,4 +1,4 @@
-"""Folio Wanderer web 0.8: a random ocean of Project Gutenberg books, prepared once and shared by everyone.
+"""Folio Wanderer web app: a random ocean of Project Gutenberg books, prepared once and shared by everyone.
 
 Every spin is a uniform draw from the whole catalogue (universe.py, built from Gutenberg's pg_catalog.csv.gz). A book
 that has been prepared before is instant; a cold one is fetched once by a background worker while the visitor watches
@@ -17,13 +17,12 @@ import analytics
 import draw
 import hardening
 import popularity as popularity_mod
-import prep
 import tickets
 from library import LINK_KINDS
 from registry import RegistryError
-from runtime import LANGUAGES, Runtime
+from runtime import LANGUAGES, Runtime, warn_about_old_variables
 
-SITE = {"creator_name": "[Your Name]", "contact_email": "[rights contact email to be added]"}
+SITE = {"creator_name": "eka480659799 @X.com", "contact_email": "angie.374777@qq.com"}
 EVENT_NAMES = ("passage_displayed", "another_passage_requested", "another_book_requested", "book_hidden",
                "book_saved", "book_revealed", "awareness_known", "awareness_unknown", "awareness_unsure", "share_created")
 EVENT_INTEREST = {"passage_displayed": "displayed", "another_passage_requested": "another", "book_saved": "saved", "book_revealed": "reveal"}
@@ -37,20 +36,21 @@ def _env_flag(name, default):
 
 
 def create_app(test_config=None):
+    warn_about_old_variables()
     base = Path(__file__).resolve().parent
     app = Flask(__name__)
     app.config.update(
         BASE_DIR=base, DATA_DIR=base / "data", INSTANCE_DIR=base / "instance", SHELF_DIR=None, DB_PATH=None,
         DEFAULT_LANGUAGE="en", RNG=None, SITE=SITE, 
         # Rights stay a separate gate from technical checks. While books.json still says
-        # "pending_verification", this lets you test locally. Set LR_ALLOW_PENDING_RIGHTS=0 to go public.
-        ALLOW_PENDING_RIGHTS=_env_flag("LR_ALLOW_PENDING_RIGHTS", True),
-        EMBEDDED_WORKER=_env_flag("LR_EMBEDDED_WORKER", True),
-        AUTO_REFRESH_CATALOGUE=True, CATALOGUE_MAX_AGE_HOURS=float(os.environ.get("LR_CATALOGUE_MAX_AGE_HOURS", "24")),
-        TICKET_TTL=int(os.environ.get("LR_TICKET_TTL", "7200")),
-        BATCH_SIZE=int(os.environ.get("LR_BATCH_SIZE", "3")), MAX_BATCH=5,
-        CATALOG_CSV=None, OFFLINE_STARTER=_env_flag("LR_OFFLINE_STARTER", False),
-        PREP_SETTINGS=None, FETCHER=None, ADMIN_TOKEN=os.environ.get("LR_ADMIN_TOKEN"),
+        # "pending_verification", this lets you test locally. Set FW_ALLOW_PENDING_RIGHTS=0 to go public.
+        ALLOW_PENDING_RIGHTS=_env_flag("FW_ALLOW_PENDING_RIGHTS", False),
+        EMBEDDED_WORKER=_env_flag("FW_EMBEDDED_WORKER", True),
+        AUTO_REFRESH_CATALOGUE=True, CATALOGUE_MAX_AGE_HOURS=float(os.environ.get("FW_CATALOGUE_MAX_AGE_HOURS", "24")),
+        TICKET_TTL=int(os.environ.get("FW_TICKET_TTL", "7200")),
+        BATCH_SIZE=int(os.environ.get("FW_BATCH_SIZE", "3")), MAX_BATCH=5,
+        CATALOG_CSV=None, OFFLINE_STARTER=_env_flag("FW_OFFLINE_STARTER", False),
+        PREP_SETTINGS=None, FETCHER=None, ADMIN_TOKEN=os.environ.get("FW_ADMIN_TOKEN"),
     )
     if test_config:
         app.config.update(test_config)
@@ -68,7 +68,7 @@ def create_app(test_config=None):
         for problem in cat.problems:
             app.logger.warning("%s catalogue: %s", language, problem)
     if app.config["ALLOW_PENDING_RIGHTS"]:
-        app.logger.warning("Serving books whose rights_status is 'pending_verification' (LR_ALLOW_PENDING_RIGHTS=1). "
+        app.logger.warning("Serving books whose rights_status is 'pending_verification' (FW_ALLOW_PENDING_RIGHTS=1). "
                            "Clear each book's rights before a public launch.")
     analytics.init_db(db_path)
     if not app.testing:
@@ -76,7 +76,7 @@ def create_app(test_config=None):
 
     if not app.testing:
         # Threads that prepare books always run here, so a visitor's cold pick is never stranded. With
-        # LR_EMBEDDED_WORKER=1 (default) this process also opens/refreshes the catalogue and grows the library;
+        # FW_EMBEDDED_WORKER=1 (default) this process also opens/refreshes the catalogue and grows the library;
         # with 0, run `python worker.py` once for that.
         rt.worker.seed_local()
         rt.worker.start(scheduler=app.config["EMBEDDED_WORKER"])
@@ -184,7 +184,7 @@ def create_app(test_config=None):
         return jsonify(ok=True, ready=rt.ready_counts(), mode={code: rt.mode(code) for code in LANGUAGES})
 
     def admin_ok():
-        token, sent = app.config["ADMIN_TOKEN"], request.headers.get("X-LR-Admin", "")
+        token, sent = app.config["ADMIN_TOKEN"], request.headers.get("X-FW-Admin", "")
         return bool(token) and hmac.compare_digest(sent.encode("utf-8"), str(token).encode("utf-8"))
 
     # ---- status ------------------------------------------------------------------------------
@@ -241,6 +241,7 @@ def create_app(test_config=None):
         except (TypeError, ValueError):
             count = app.config["BATCH_SIZE"]
         count = max(1, min(count, app.config["MAX_BATCH"]))
+        ahead = bool(body.get("ahead"))                           # a quiet top-up of the pouch: nobody is waiting for these books yet
         seen_order = clean_tokens(body.get("seen"))               # this reader's own history, oldest first
         seen = set(seen_order)
         avoid = {b["id"] for t in clean_tokens(body.get("avoid"), 20) if (b := cat.book_by_token(t))}
@@ -249,7 +250,7 @@ def create_app(test_config=None):
             sync = rt.sync.status()
             return fail("catalogue_opening", "The librarian is opening the catalogue.", 503, retry_after=1,
                         progress={"message": sync.get("message") or "Opening the catalogue\u2026", "percent": sync.get("percent")})
-        out, pending, restarted, shed, why, repeats = [], [], False, 0, None, False
+        out, pending, restarted, shed, why, repeats, skipped = [], [], False, 0, None, False, 0
         metrics.incr("draws")
         if mode == "starter":                    # the catalogue could not be opened: a small bundled shelf, said out loud
             ids = rt.starters(language)
@@ -273,6 +274,10 @@ def create_app(test_config=None):
                         out.append(ticket)
                         metrics.incr("ready_hits")
                     continue
+                if ahead and (rt.worker.breaker_open() or rt.worker.estimated_wait() > rt.worker.settings.max_cold_wait / 2):
+                    rt.worker.queue_in_background(language, record)       # a top-up never crowds out a pick someone waits for, and never shows
+                    skipped += 1                                          # the ready shelf in its place: it is prepared quietly instead
+                    continue
                 admitted, reason = rt.worker.request_cold(language, record)
                 if admitted:
                     pending.append({"handle": cat.book_token(record["id"]), "draw_number": record["draw_number"], "total": total})
@@ -280,7 +285,7 @@ def create_app(test_config=None):
                 else:
                     shed, why = shed + 1, why or reason
                     rt.worker.queue_in_background(language, record)      # still prepare the original pick later: the library stays a fair sample
-            if len(out) + len(pending) < count:           # keep the reader's pouch stocked from the ready shelf
+            if len(out) + len(pending) < count and not skipped:           # keep the reader's pouch stocked from the ready shelf
                 taken = {t["book_token"] for t in out} | {p["handle"] for p in pending}
                 # Shared stock is never used up by reading it: each reader's own history only orders the choice. Repeats are
                 # allowed only in a real fallback (a fresh pick could not be prepared in time), and the reply says so.
@@ -302,7 +307,7 @@ def create_app(test_config=None):
             fallback["repeats"] = True                        # the reader has met every ready book: some are shown again, oldest first
         if restarted:
             metrics.incr("restarts")
-        if not out and not pending:
+        if not out and not pending and not skipped:
             if shed:                                          # genuine exhaustion: no fresh pick in time AND nothing ready to serve
                 metrics.incr("exhausted")
                 message = ("Project Gutenberg is resting and no prepared book is available yet. Your passage stays here; try again in a moment."
@@ -407,7 +412,7 @@ def create_app(test_config=None):
         rt.shelf.note_interest(language, book["id"], "link")
         return redirect(url, 302)
 
-    # ---- Registry Center (admin only: needs LR_ADMIN_TOKEN; everything else answers 404/401) ---------------------------
+    # ---- Registry Center (admin only: needs FW_ADMIN_TOKEN; everything else answers 404/401) ---------------------------
     def admin_gate():
         if not app.config["ADMIN_TOKEN"]:
             return fail("not_found", "Not found.", 404)
@@ -500,7 +505,7 @@ def create_app(test_config=None):
         jobs = {"catalogue": rt.sync.run, "gutendex": rt.gutendex.run, "scores": rt.popularity.refresh}
         if name not in jobs:
             return fail("unknown_provider", "Unknown provider.", 404)
-        threading.Thread(target=jobs[name], name=f"lr-run-{name}", daemon=True).start()
+        threading.Thread(target=jobs[name], name=f"fw-run-{name}", daemon=True).start()
         return jsonify(ok=True, started=name)
 
     @app.after_request

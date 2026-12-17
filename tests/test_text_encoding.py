@@ -107,7 +107,7 @@ class PipelineTests(ReliabilityBase):
         self.rt.shelf.publish("zh", bad["id"], passages, edition_key=prep.edition_key_for(bad), content_hash="x",
                               segment_version=segment.segment_version("zh"), external=True, book=bad)          # published by an older version
         self.assertTrue(self.rt.shelf.has("zh", bad["id"]))
-        with self.assertLogs("literary_roulette.prep", "WARNING"):
+        with self.assertLogs("folio_wanderer.prep", "WARNING"):
             w.audit_shelf(per_tick=50)
         self.assertFalse(self.rt.shelf.has("zh", bad["id"]))
         self.assertTrue(self.rt.shelf.has("zh", good["id"]))

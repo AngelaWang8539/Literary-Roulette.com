@@ -1,45 +1,32 @@
+# Python / editors / OS
 __pycache__/
 *.pyc
 .venv/
 venv/
 .idea/
 .DS_Store
-*.db
-.env
-*.env
+node_modules/
+package-lock.json
+
+# Runtime state and secrets: never in Git
 instance/
-data/gutendex_catalog.json
+*.db
 *.db-wal
 *.db-shm
-data/gutendex_catalog.sync_progress.json
+.env
+*.env
+
+# Leftovers from patching and hand edits: never in Git
+*.bak
+*.orig
+*.rej
+*.patch
+*.zip
 
 # Regenerable importer inputs (kept locally, not in Git; re-download with the tools/ scripts)
+data/gutendex_catalog.json
+data/gutendex_catalog.sync_progress.json
 data/zh/source_gutenberg/
 data/fr/source_texts/
 data/book_texts/
 data/texts_raw/
-node_modules/
-package-lock.json
-.venv/
-instance/
-__pycache__/
-.idea/
-node_modules/
-.venv/
-instance/
-__pycache__/
-.idea/
-node_modules/
-.venv/
-instance/
-__pycache__/
-.idea/
-node_modules/
-.venv/
-instance/
-__pycache__/
-.idea/
-.DS_Store
-*.db
-.env
-*.zip

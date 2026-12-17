@@ -1,5 +1,5 @@
 {
- "name": "lr-js-tests",
+ "name": "fw-js-tests",
  "private": true,
  "description": "Optional: npm install here to run the IndexedDB tests",
  "devDependencies": {

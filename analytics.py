@@ -13,7 +13,7 @@ from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 
-log = logging.getLogger("literary_roulette.analytics")
+log = logging.getLogger("folio_wanderer.analytics")
 _writer = None  # (database path, queue, thread) once start_writer() has been called
 
 EVENTS = (
@@ -76,7 +76,7 @@ def start_writer(path):
     global _writer
     stop_writer()
     q = queue.Queue(maxsize=5000)
-    thread = threading.Thread(target=_drain, args=(path, q), daemon=True, name="lr-analytics")
+    thread = threading.Thread(target=_drain, args=(path, q), daemon=True, name="fw-analytics")
     thread.start()
     _writer = (str(path), q, thread)
 
