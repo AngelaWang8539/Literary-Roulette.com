@@ -22,7 +22,7 @@ from library import LINK_KINDS
 from registry import RegistryError
 from runtime import LANGUAGES, Runtime, warn_about_old_variables
 
-SITE = {"creator_name": "[Your Name]", "contact_email": "[rights contact email to be added]"}
+SITE = {"creator_name": "eka480659799 @X.com", "contact_email": "angie.374777@qq.com"}
 EVENT_NAMES = ("passage_displayed", "another_passage_requested", "another_book_requested", "book_hidden",
                "book_saved", "book_revealed", "awareness_known", "awareness_unknown", "awareness_unsure", "share_created")
 EVENT_INTEREST = {"passage_displayed": "displayed", "another_passage_requested": "another", "book_saved": "saved", "book_revealed": "reveal"}
